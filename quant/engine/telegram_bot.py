@@ -60,22 +60,21 @@ LATE_SECONDS = 120         # an answer to an older message says it waited
 # The "/" menu Telegram shows in the chat (setMyCommands), in this order.
 COMMANDS = [
     ("plan", "Your monthly plan; /plan FIELD VALUE changes one line"),
-    ("portfolio", "Holdings, value, profit, now vs target"),
-    ("todo", "What to do, numbered"),
-    ("done", "N: mark item N of the last /todo done"),
-    ("buy", "SYMBOL EUR [PRICE]: add a buy"),
+    ("todo", "What to do this month, numbered"),
+    ("buy", "SYMBOL EUR [PRICE]: record a buy"),
     ("sell", "SYMBOL EUR|all [PRICE]: record a sell"),
-    ("set", "SYMBOL VALUE PROFIT [COST]: broker numbers"),
-    ("confirm", "Save the pending change"),
-    ("cancel", "Drop the pending change"),
-    ("history", "Latest trades and done actions"),
+    ("set", "SYMBOL VALUE PROFIT [COST] | SYMBOL core|active|spec [TARGET%]"),
     ("watch", "How close each holding is to a sell, swap or alert"),
-    ("class", "SYMBOL core|active|spec [TARGET%]: set class and target"),
-    ("dates", "Birthdays and gifts, next 60 days"),
-    ("gift", "add NAME DD.MM [EUR] | remove NAME | pot EUR | import | (year)"),
-    ("calendar", "Connect your calendar: /calendar LINK | off"),
-    ("commands", "All commands with examples"),
+    ("dates", "Birthdays and gifts; /gift and /calendar to edit"),
+    ("help", "Every command with examples"),
 ]
+# Still answered, not in the menu (v10.14.0): /portfolio /done /confirm /cancel
+# /history /class /gift /calendar /commands.
+
+# Inline buttons under a pending change (v10.14.0).
+CONFIRM_BUTTONS = json.dumps({"inline_keyboard": [[
+    {"text": "Confirm", "callback_data": "/confirm"},
+    {"text": "Cancel", "callback_data": "/cancel"}]]})
 
 HELP = (
     "Quant-AI commands:\n"
@@ -88,14 +87,14 @@ HELP = (
     "/buy SYMBOL EUR [PRICE] - add a buy (price per share in EUR; default the "
     "latest close)\n"
     "/sell SYMBOL EUR|all [PRICE] - record a sell\n"
-    "/confirm - save the pending change\n"
-    "/cancel - drop the pending change\n"
+    "/confirm, /cancel - save or drop the pending change (or tap the buttons)\n"
     "/todo - what to do, numbered\n"
     "/done N - mark item N of the last /todo done\n"
     "/history - latest trades and done actions\n"
     "/watch - per holding: score, loss alert distance, best swap candidate\n"
-    "/class - classes and targets; /class SYMBOL core|active|spec [TARGET%] sets "
-    "one (applies at once; a new holding is Active with no target until set)\n"
+    "/set SYMBOL core|active|spec [TARGET%] - set a holding's pot and target, e.g. "
+    "/set PSX active 20 (applies at once; a new holding is Active with no target)\n"
+    "/class - every holding's pot and target\n"
     "/dates - birthdays and gifts in the next 60 days, gift pot\n"
     "/gift - birthdays and gifts for the whole year\n"
     "/gift add NAME DD.MM [BUDGET] - add one, e.g. /gift add \"Aunt Clara\" 16.03 20\n"
@@ -104,7 +103,7 @@ HELP = (
     "/calendar LINK - save your secret iCal link (your message is deleted)\n"
     "/calendar off - disconnect it\n"
     "/gift and /calendar changes apply at once, no /confirm (not portfolio changes)\n"
-    "/commands - this list\n"
+    "/help, /commands - this list\n"
     "Decimals may use a comma: 12,5\n"
     "Examples: /buy EUNL.DE 100 | /sell AMZN all | /set AMZN 180 30 150"
 )
@@ -113,7 +112,7 @@ CANCELLED = "Change dropped. Nothing was written."
 SAVED = "Saved. {n} change(s) recorded."
 SAVE_FAILED = "Could not save. Nothing was written."
 NO_CHANGES = "No changes against the saved table."
-PENDING_HINT = "Send /confirm to save or /cancel to drop it."
+PENDING_HINT = "Tap Confirm to save or Cancel to drop it (or send /confirm, /cancel)."
 UNKNOWN = "Unknown command. Send /commands for the list."
 NO_HOLDINGS = "No holdings saved yet."
 NOT_HELD = "{sym} is not in your holdings."
@@ -683,6 +682,8 @@ def handle(text: str, session: Session) -> str:
             return HELP
         if cmd == "/portfolio":
             return _cmd_portfolio()
+        if cmd == "/set" and len(args) >= 2 and args[1].lower() in _CLASS_WORDS:
+            return _cmd_class(args)
         if cmd in ("/set", "/buy", "/sell"):
             apply = {"/set": _apply_set, "/buy": _apply_buy, "/sell": _apply_sell}[cmd]
             base = session.pending["rows"] if session.pending else _saved_rows()
@@ -741,23 +742,29 @@ def poll_once(cfg: dict, session: Session, offset: int,
     token = str(cfg.get("telegram_bot_token") or "")
     chat_id = str(cfg.get("telegram_chat_id") or "")
     body = api(token, "getUpdates", {"offset": offset, "timeout": POLL_TIMEOUT,
-                                     "allowed_updates": '["message"]'},
+                                     "allowed_updates": '["message","callback_query"]'},
                POLL_TIMEOUT + 10)
     if not body or not body.get("ok"):
         raise ConnectionError("getUpdates failed")
     for update in body.get("result") or []:
         offset = max(offset, int(update.get("update_id", 0)) + 1)
         _write_state(offset, session)   # before acting: a crash never replays one
-        message = update.get("message") or {}
+        callback = update.get("callback_query") or {}
+        message = update.get("message") or callback.get("message") or {}
         if str((message.get("chat") or {}).get("id")) != chat_id:
             continue
-        text = message.get("text")
+        text = callback.get("data") if callback else message.get("text")
+        if callback:   # a button tap: stop the spinner, never re-show old buttons
+            api(token, "answerCallbackQuery", {"callback_query_id": callback.get("id")}, 10)
         if not text:
             continue
-        reply = _late_note(message, time.time() if now is None else now) + handle(
-            text, session)
+        late = "" if callback else _late_note(message, time.time() if now is None else now)
+        reply = late + handle(text, session)
         _write_state(offset, session)   # the pending change / last /todo
-        api(token, "sendMessage", {"chat_id": chat_id, "text": reply}, 10)
+        params = {"chat_id": chat_id, "text": reply}
+        if session.pending is not None and text.split()[0].lower() in ("/set", "/buy", "/sell"):
+            params["reply_markup"] = CONFIRM_BUTTONS
+        api(token, "sendMessage", params, 10)
         if session.drop_message:    # the message held a secret link
             session.drop_message = False
             api(token, "deleteMessage", {"chat_id": chat_id,

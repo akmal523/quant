@@ -23,9 +23,13 @@ Invariants:
 """
 from __future__ import annotations
 
+import logging
+
 from quant.config import BETS_MAX, DEFAULT_RISK_PROFILE, RISK_PROFILES
 from quant.engine.sizing import round_down
 from quant.engine.weights import CLASS_ORDER, class_weights
+
+_log = logging.getLogger(__name__)
 
 ROUND_STEP = 5.0                       # suggestions are whole 5 EUR steps
 DEFAULT_BROAD_ETF = "EUNL.DE"          # the first long-term fund when none is held
@@ -65,6 +69,16 @@ def _class_targets(strategy: str, holdings: list[dict] | None = None) -> dict[st
     if sum(sums.values()) > 0:
         total = sum(sums.values())
         return {c: v / total for c, v in sums.items()}
+    try:
+        from quant.engine.plan import load_settings
+
+        plan = load_settings()
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_class_targets", type(e).__name__)
+        plan = None
+    if strategy not in RISK_PROFILES and plan is not None and plan.configured:
+        return {"FORTRESS": plan.pots["core"] / 100.0, "ALPHA": plan.pots["active"] / 100.0,
+                "SPECULATIVE": plan.pots["spec"] / 100.0}
     long_min, _active_max, _max_pos = RISK_PROFILES.get(
         strategy, RISK_PROFILES[DEFAULT_RISK_PROFILE])
     spec = BETS_MAX

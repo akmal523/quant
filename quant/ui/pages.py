@@ -228,7 +228,7 @@ def page_home() -> None:
     st.dataframe(home_df, width="stretch", hide_index=True,
                  column_config=COLS.table_column_config("home_holdings"))
     if not holdings:
-        st.info("Add what you own in Update holdings.")
+        st.info("Add what you own on the Holdings page.")
 
     _render_invest_block(holdings)
 
@@ -318,23 +318,9 @@ def _as_of_date():
 def _render_invest_block(holdings: list[dict]) -> None:
     """The class-based invest block (T8): amount + presets, a class plan, add."""
     st.subheader(C.SEC_INVEST)
-    from quant.config import RISK_PROFILE_DESCRIPTIONS, RISK_PROFILES
-    from quant.portfolio.account import load_account, write_account_fields
-
-    account = load_account()
-    profiles = list(RISK_PROFILES.keys())
-    current = account.risk_profile if account.risk_profile in profiles else profiles[0]
-    strategy = st.radio(
-        C.INVEST_STRATEGY_LABEL, profiles, index=profiles.index(current),
-        captions=[RISK_PROFILE_DESCRIPTIONS[p] for p in profiles],
-        format_func=lambda p: p.capitalize(), horizontal=True, key="invest_strategy")
-    if strategy != current:
-        # T8: a strategy change requires an inline confirm before applying.
-        st.caption(C.STRATEGY_CONFIRM_LABEL)
-        if st.button(C.BTN_STRATEGY_APPLY, key="invest_apply_strategy"):
-            write_account_fields({"risk_profile": strategy})
-            st.rerun()
-        return
+    # v10.14.0: no risk profiles; the pot split comes from your plan (Home ->
+    # Your plan) or, when set, from the holding targets.
+    strategy = "plan"
 
     st.caption(C.INVEST_PRESET_HINT)
     p1, p2, p3 = st.columns(3)
@@ -412,9 +398,10 @@ def _eur_prices(symbols: list[str]) -> dict:
     return {sym: p for sym, p in prices.items() if p}
 
 
-def page_update() -> None:
+def page_update(title: bool = True) -> None:
     """Update holdings: broker table + live read-only columns (T2)."""
-    st.title("Update holdings")
+    if title:
+        st.title("Update holdings")
     portfolio = R.load_portfolio()
     sync = R._last_sync_date()
     if sync:
@@ -574,9 +561,10 @@ def _load_trades_rows() -> list[dict]:
              "amount_eur": r[4], "realized_pnl_eur": r[5]} for r in rows]
 
 
-def page_history() -> None:
+def page_history(title: bool = True) -> None:
     """History: an editable changes log + the yearly tax numbers + CSV."""
-    st.title("History")
+    if title:
+        st.title("History")
     st.caption("Dividends and interest are not tracked. Correct a row here if a "
                "derived number is off.")
     rows = _load_trades_rows()
@@ -1158,10 +1146,31 @@ def _fmt_dm(raw) -> str:
     return f"{int(parts[-1]):02d}.{int(parts[-2]):02d}"
 
 
+def page_holdings() -> None:
+    """Holdings (v10.14.0): update what you own, and its history, on one page."""
+    st.title("Holdings")
+    update, history = st.tabs(["Update", "History"])
+    with update:
+        page_update(title=False)
+    with history:
+        page_history(title=False)
+
+
+def _render_advanced_switch() -> None:
+    from quant.ui import prefs
+
+    on = st.toggle("Advanced: show the Full analysis page (scores, research ideas, "
+                   "market trend, pipeline health)", value=prefs.advanced())
+    if on != prefs.advanced():
+        prefs.set_advanced(on)
+        st.rerun()
+
+
 def page_settings() -> None:
     """Settings: the few controls that are not on the other pages."""
     st.title(C.PAGE_SETTINGS)
     st.caption(f"Your data folder: {paths.PROJECT_ROOT}")
+    _render_advanced_switch()
 
     from quant.portfolio.account import load_account, write_account_fields
 
@@ -1211,8 +1220,9 @@ def page_settings() -> None:
 
     st.subheader("Actions")
     c1, c2, c3 = st.columns(3)
-    if c1.button("Refresh prices", width="stretch"):
-        _run_cli("refresh")
+    if c1.button("Run analysis", width="stretch",
+                 help="Fetch prices, fundamentals and news, then rescore everything."):
+        _run_analysis()
     if c2.button("Update software", width="stretch"):
         _run_cli("upgrade")
     if c3.button("Back up now", width="stretch"):

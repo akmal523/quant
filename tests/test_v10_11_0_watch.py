@@ -65,3 +65,13 @@ def test_class_command_sets_and_lists(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError):
         B._cmd_class(["NEW", "bogus"])
+
+
+def test_set_with_a_class_word_sets_the_pot(tmp_path, monkeypatch):
+    from quant.engine import telegram_bot as B
+    from quant.portfolio import tier_manager as tm
+
+    monkeypatch.setattr(tm.paths, "DATA_TIERS", str(tmp_path / "tiers.csv"))
+    s = B.Session()
+    assert B.handle("/set NEW active 10", s).startswith("Saved: NEW is active")
+    assert s.pending is None

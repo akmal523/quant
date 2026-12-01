@@ -100,6 +100,8 @@ FALLBACKS: dict[str, dict] = {
                                   "test_fallback_telegram_bot_late_note"),
     "scheduler.bot_running": _e("systemctl missing or hung", False, "the status line "
                                 "says stopped", "test_fallback_scheduler_bot_running"),
+    "prefs._read": _e("ui_prefs.json unreadable", {}, "Advanced is shown as off",
+                      "test_fallback_prefs_read"),
 }
 
 

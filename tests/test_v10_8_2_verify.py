@@ -83,8 +83,10 @@ def test_update_holdings_has_the_add_holding_input():
     assert at.text_input, "Update holdings has no add-holding input"
 
 
-def test_portfolio_has_the_strategy_control():
-    # v10.8.3: the risk-profile (strategy) selector moved to the Portfolio block.
+def test_portfolio_has_no_risk_profile_but_the_plan():
+    # v10.14.0: risk profiles are replaced by the user's own pot split (the plan).
     at = _run("Portfolio")
     labels = [str(getattr(r, "label", "")) for r in at.radio]
-    assert any("Strategy" in lbl for lbl in labels)
+    assert not any("Strategy" in lbl for lbl in labels)
+    subheaders = [str(x.value) for x in at.subheader]
+    assert "Your plan" in subheaders or "Set up your plan" in subheaders

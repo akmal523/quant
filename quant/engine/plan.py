@@ -226,6 +226,14 @@ def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
     free = max(invest - plan_eur, 0.0)
     pots = pot_shares(holdings)
     gaps = {p: s.pots[p] - pots["share"][p] for p in POTS}
+    targeted = [h for h in holdings or [] if h.get("target_weight") is not None]
+    holding_targets = None
+    if targeted:
+        holding_targets = {p: 0.0 for p in POTS}
+        for h in targeted:
+            tier = str(h.get("tier") or "ALPHA").upper()
+            pot = next((p for p, t in POT_TIER.items() if t == tier), "active")
+            holding_targets[pot] += _f(h.get("target_weight")) * 100.0
     if pots["share"]["spec"] >= s.spec_cap:
         gaps["spec"] = -1e9  # never send free money into a full speculative pot
     free_to = max(POTS, key=lambda p: gaps[p]) if free >= MIN_ORDER_EUR else None
@@ -239,7 +247,7 @@ def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
         "invested": pots["total"],
         "invest_months": (_months_to(s.invest_goal, pots["total"], invest)
                           if s.invest_goal > 0 else None),
-        "pots": pots, "gaps": gaps,
+        "pots": pots, "gaps": gaps, "holding_targets": holding_targets,
     }
 
 
@@ -294,6 +302,13 @@ def card_lines(s: PlanSettings, w: dict, today: date | None = None) -> list[str]
             out.append(f"Invested {_eur(w['invested'])} of {_eur(s.invest_goal)}; "
                        f"about {_month_name(today, w['invest_months'])} at this pace "
                        "(without market moves).")
+    held = w.get("holding_targets")
+    if held and any(abs(held[p] - s.pots[p]) > 1.0 for p in POTS):
+        out.append("Your holding targets add up to " + ", ".join(
+            f"{POT_WORD[p].lower()} {held[p]:.0f}%" for p in POTS)
+            + f", not your plan's {s.pots['core']:.0f}/{s.pots['active']:.0f}/"
+            f"{s.pots['spec']:.0f}; the to-do list follows the holding targets. "
+            "Change one of them (/set SYMBOL core 50, or /plan core 60).")
     share = w["pots"]["share"]
     out.append("Pots now vs target: " + ", ".join(
         f"{POT_WORD[p]} {share[p]:.0f}% ({s.pots[p]:.0f}%)" for p in POTS)

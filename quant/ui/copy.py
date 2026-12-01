@@ -366,7 +366,7 @@ def tier_word(tier: str) -> str:
 # ── v10.8.4 (T4/T5/T6/T9): workflow repair copy ───────────────────────────────
 # T4: the savings-plan reminder is a task, cleared when the flow lands or dismissed.
 SAVINGS_PLAN_REMINDER = ("Your savings plan took ~{amount} EUR on {date}. Reflect "
-                         "it in Update holdings, or mark as done.")
+                         "it on the Holdings page, or mark as done.")
 BTN_REMINDER_DONE = "Done / Nothing changed"
 SEC_TASKS = "Tasks"
 # T5: advice is a stateful object; a repeated item shows how long it has been open.

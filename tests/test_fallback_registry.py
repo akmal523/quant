@@ -10,6 +10,7 @@ Invariants:
 """
 from __future__ import annotations
 
+import os
 from datetime import date
 from unittest import mock
 
@@ -26,6 +27,23 @@ class _BrokenConn:
 
 def _raise(*_a, **_k):
     raise RuntimeError("boom")
+
+def _prefs_broken():
+    import tempfile
+
+    from quant.ui import prefs
+
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "ui_prefs.json")
+        with open(path, "w") as f:
+            f.write("{not json")
+        old = prefs._path
+        prefs._path = lambda: path
+        try:
+            return prefs._read()
+        finally:
+            prefs._path = old
+
 
 def _triggers() -> dict[str, tuple]:
     """Map each registry key to (trigger callable, expected default)."""
@@ -131,6 +149,7 @@ def _triggers() -> dict[str, tuple]:
         "telegram_bot.run": (_run_interrupted, 0),
         "telegram_bot._late_note": (lambda: telegram_bot._late_note({"date": "x"}, 0), ""),
         "scheduler.bot_running": (_bot_running_broken, False),
+        "prefs._read": (_prefs_broken, {}),
     }
 
 def test_every_registry_entry_has_a_trigger():

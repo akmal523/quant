@@ -39,13 +39,21 @@ st.markdown(
 
 # (script path, title, default) in the fixed order.
 # v10.8.2 (section 4): the final five pages, in order.
+# v10.14.0: three pages; Full analysis only with Settings -> Advanced. The
+# Update holdings and History pages stay as files (Holdings shows both as tabs).
 _NAV = [
     ("pages/portfolio.py", "Portfolio", True),
-    ("pages/update.py", "Update holdings", False),
-    ("pages/history.py", "History", False),
-    ("pages/analysis.py", "Full analysis", False),
+    ("pages/holdings.py", "Holdings", False),
     ("pages/settings.py", "Settings", False),
 ]
+_NAV_ADVANCED = ("pages/analysis.py", "Full analysis", False)
+_ALL_PAGES = [*_NAV, _NAV_ADVANCED, ("pages/update.py", "Update holdings", False),
+              ("pages/history.py", "History", False)]
+
+
+def nav_entries(advanced: bool) -> list[tuple[str, str, bool]]:
+    """The navigation in order; Full analysis before Settings when advanced."""
+    return _NAV[:2] + ([_NAV_ADVANCED] if advanced else []) + _NAV[2:]
 
 
 def _startup_user_data() -> None:
@@ -133,9 +141,19 @@ def main() -> None:
     _startup_user_data()
     _startup_backfill()
     _startup_staleness()
-    pages = [st.Page(path, title=title, default=default)
-             for path, title, default in _NAV]
-    st.navigation(pages).run()
+    from quant.ui import prefs
+
+    shown = nav_entries(prefs.advanced())
+    # Every page stays registered (links and old bookmarks keep working); the
+    # sidebar lists only the shown ones.
+    registered = shown + [e for e in _ALL_PAGES if e[0] not in {p for p, _t, _d in shown}]
+    pages = {path: st.Page(path, title=title, default=default)
+             for path, title, default in registered}
+    nav = st.navigation(list(pages.values()), position="hidden")
+    with st.sidebar:
+        for path, _title, _default in shown:
+            st.page_link(pages[path])
+    nav.run()
 
 
 main()

@@ -78,19 +78,24 @@ For news sentiment (optional, about 1 GB):
 
 ## First-time setup
 
-1. **Answer the plan questions** on Home: income, spending budget, cash goal,
+The app has three pages: **Portfolio** (value, your plan, what to do),
+**Holdings** (update what you own; history) and **Settings**. Turn on
+**Settings -> Advanced** for the Full analysis page (scores, research ideas,
+market trend, pipeline health).
+
+1. **Answer the plan questions** on Portfolio: income, spending budget, cash goal,
    share of the rest that goes to cash, and how invested money is split into
    pots. Every answer has a default.
-2. **Enter your holdings.** Open **Update holdings** and type each position from
+2. **Enter your holdings.** Open **Holdings** and type each position from
    the broker app: current value, profit, and average cost per share. Fill
    **Plan_EUR_month** for a holding bought through a savings plan. Confirm to
    save; saving is the only way data enters.
-3. **Set classes and targets.** Under **Update holdings -> Class and target**
+3. **Set classes and targets.** Under **Holdings -> Class and target** (or `/set PSX active 20`)
    give each holding a class and a target percent; targets should add up to
    100%. A holding without a target is treated as *active*: it gets alerts and
    swap checks, but no "buy more" or "sell part" advice.
 4. **Set cash and the savings-plan day** in **Settings**.
-5. **Run analysis** once on the Full analysis page. It fetches prices,
+5. **Run analysis** once (Settings -> Run analysis). It fetches prices,
    fundamentals and news, and scores everything.
 6. **Optional: Telegram.** Settings -> Set up Telegram, then **Run the bot in
    the background**. See [Telegram bot](#telegram-bot).
@@ -161,25 +166,26 @@ saved in Settings is answered.
 | Command | What it does |
 |---------|--------------|
 | `/plan`, `/plan FIELD VALUE` | your monthly plan; change one line, e.g. `/plan spending 320` |
-| `/portfolio` | holdings, value, profit, now vs target |
 | `/todo`, `/done N` | the to-do list, numbered; mark item N done |
-| `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |
-| `/set SYMBOL VALUE PROFIT [COST]` | the broker numbers for one holding (COST is needed for a new one) |
 | `/buy SYMBOL EUR [PRICE]` | record a buy; the price defaults to the latest close |
 | `/sell SYMBOL EUR\|all [PRICE]` | record a sell |
-| `/confirm`, `/cancel` | save or drop the pending change |
-| `/class` | list classes and targets |
-| `/class SYMBOL core\|active\|spec [TARGET%]` | set one, e.g. `/class NVDA active 10` |
-| `/history` | the latest trades and done actions |
+| `/set SYMBOL VALUE PROFIT [COST]` | the broker numbers for one holding (COST is needed for a new one) |
+| `/set SYMBOL core\|active\|spec [TARGET%]` | a holding's pot and target, e.g. `/set NVDA active 10` |
+| `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |
 | `/dates` | birthdays and holidays in the next 60 days, with budgets |
 | `/gift` | the year of occasions and the monthly gift pot |
 | `/gift add NAME DD.MM [BUDGET]` | add an occasion, e.g. `/gift add "Aunt Clara" 29.12 20` |
 | `/gift remove NAME`, `/gift pot EUR`, `/gift import [BUDGET]` | remove one; set the pot; import yearly events from your calendar |
 | `/calendar`, `/calendar LINK`, `/calendar off` | calendar status; connect (your message is deleted); disconnect |
-| `/commands` | the list with examples |
+| `/help` | every command with examples |
 
-Portfolio changes (`/set`, `/buy`, `/sell`) are shown as a review and saved only
-on `/confirm`. `/class`, `/gift` and `/calendar` apply at once. Decimals may use
+Also answered, but not in the menu: `/portfolio` (holdings and profit),
+`/history`, `/class` (every pot and target), `/confirm` and `/cancel` (the
+buttons under a pending change do the same).
+
+Portfolio changes (`/set`, `/buy`, `/sell`) are shown as a review with
+**Confirm** and **Cancel** buttons and saved only on Confirm. `/plan`, pot and
+target changes, `/gift` and `/calendar` apply at once. Decimals may use
 a comma (`12,5`).
 
 While the computer is off or asleep, Telegram keeps your messages for up to 24

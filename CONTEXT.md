@@ -1,6 +1,6 @@
 # CONTEXT.md — Vocabulary, Architecture & Binding Rules
 
-The current state of Quant-AI (v10.13.0). Keep terminology consistent across
+The current state of Quant-AI (v10.14.0). Keep terminology consistent across
 code, docs and AI agents. This file states what is true **now**; superseded
 rulings are not repeated here. The version-by-version rulings up to v10.8.9 are
 archived verbatim in
@@ -84,7 +84,7 @@ day (Friday's close is fresh over the weekend), fundamentals 7 days, nlp 1 day.
 The `optimization` stage only checks that scores exist (coverage); there is no
 portfolio optimizer in the product (the unused mean-CVaR optimizer was removed
 in v10.8.10). A fetch stage with nothing newer than its TTL says so and points
-at Refresh prices.
+at Run analysis.
 
 The regime stage computes `score_model.trend_regime` on `URTH` and stores it in
 `meta` (`analysis_regime`); `artifacts.read_regime` reads it (neutral default
@@ -118,7 +118,7 @@ Scores ([`score_model.py`](quant/engine/score_model.py), pure):
    input files, writes the table atomically, appends `position_snapshots`, writes
    Bought/Sold to the ledger (`trades` + `flows`), backfills the valuation store
    and persists the ONE list.
-3. **Refresh** (`quant refresh`, Settings → Refresh prices,
+3. **Refresh** (`quant refresh`, Settings → Run analysis,
    [`data_updater.py`](quant/data/data_updater.py)): builds/updates the
    `universe_master`, runs the funnel to about 24 survivors (reused for 7 days),
    fetches prices into `market_history`, then enriches: names, fundamentals for

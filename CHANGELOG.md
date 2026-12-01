@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.14.0] - 2026-12-01
+
+Fewer things to learn (release 4 of the plan redesign).
+
+### Changed
+
+- **Three pages**: Portfolio, Holdings (Update and History as tabs), Settings.
+  **Settings -> Advanced** adds Full analysis. Every old page address still
+  works.
+- **Settings -> Run analysis** (was Refresh prices) fetches and rescores, so
+  the Full analysis page is not needed for it.
+- **Telegram menu: 8 commands** (`/plan /todo /buy /sell /set /watch /dates
+  /help`). A pending change shows **Confirm** and **Cancel** buttons.
+  `/set SYMBOL core|active|spec [TARGET%]` sets a pot and target. The other
+  commands are still answered but not listed.
+- **Risk profiles removed** from the invest block: the pot split comes from your
+  plan (or from the holding targets when set). The plan card says when the two
+  disagree and how to fix it in one command.
+
 ## [10.13.0] - 2026-12-01
 
 Drift is fixed with new money; sale proceeds have one rule (release 3 of the plan redesign).

@@ -154,7 +154,7 @@ def test_telegram_gift_import(env):
 
 def test_help_and_commands():
     names = [c for c, _ in B.COMMANDS]
-    assert "gift" in names and "calendar" in names
+    assert "dates" in names   # /gift and /calendar are answered, listed under /dates
     for needle in ("/gift add", "/calendar LINK", "/calendar off", "/gift import"):
         assert needle in B.HELP
     assert "no /confirm" in B.HELP

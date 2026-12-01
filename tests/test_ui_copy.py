@@ -88,11 +88,15 @@ def test_settings_shows_data_folder():
 
 
 def test_navigation_order_and_labels():
+    from quant.dashboard import nav_entries
+
+    titles = [t for _p, t, _d in nav_entries(False)]
+    assert titles == ["Portfolio", "Holdings", "Settings"]
+    assert [t for _p, t, _d in nav_entries(True)] == \
+        ["Portfolio", "Holdings", "Full analysis", "Settings"]
     dash = (Path(__file__).resolve().parents[1] / "quant" / "dashboard.py").read_text()
-    order = [dash.index(f'"{path}"') for path in _PAGES.values()]
-    assert order == sorted(order)
-    for title in _PAGES:
-        assert title in dash
+    for path in _PAGES.values():   # every page stays registered
+        assert f'"{path}"' in dash
 
 
 def test_update_page_links_to_portfolio():

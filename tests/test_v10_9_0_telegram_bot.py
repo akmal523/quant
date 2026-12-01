@@ -203,7 +203,7 @@ def test_menu_lists_every_command_in_the_help():
     method, commands = calls[0]
     assert method == "setMyCommands"
     names = [c["command"] for c in commands]
-    assert "commands" in names and "todo" in names
+    assert "help" in names and "todo" in names
     for name in names:
         assert f"/{name}" in B.HELP
         assert B.handle(f"/{name}", B.Session()) != B.UNKNOWN
@@ -258,3 +258,33 @@ def test_bot_unit_runs_the_bot_command():
     unit = build_bot_unit("/venv/bin/python", "/code")
     assert "ExecStart=/venv/bin/python -m quant.cli bot" in unit
     assert "Restart=on-failure" in unit
+
+
+def test_pending_change_gets_buttons_and_a_tap_confirms(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    sent, calls = [], []
+    updates = [[{"update_id": 1, "message": {"chat": {"id": 42}, "text": "/buy TGB1 50 10"}}],
+               [{"update_id": 2, "callback_query": {
+                   "id": "cb", "data": "/cancel",
+                   "message": {"chat": {"id": 42}, "message_id": 5}}}]]
+
+    def api(token, method, params, timeout):
+        calls.append(method)
+        if method == "getUpdates":
+            return {"ok": True, "result": updates.pop(0)}
+        if method == "sendMessage":
+            sent.append(params)
+        return {"ok": True}
+
+    cfg = {"telegram_bot_token": "T", "telegram_chat_id": "42"}
+    s = B.Session()
+    B.poll_once(cfg, s, 0, api=api)
+    assert sent[0]["reply_markup"] == B.CONFIRM_BUTTONS and s.pending is not None
+    B.poll_once(cfg, s, 2, api=api)
+    assert "answerCallbackQuery" in calls and s.pending is None
+    assert "reply_markup" not in sent[1] and sent[1]["text"] == B.CANCELLED
+
+
+def test_menu_is_short():
+    assert [c for c, _ in B.COMMANDS] == ["plan", "todo", "buy", "sell", "set", "watch",
+                                          "dates", "help"]
