@@ -11,7 +11,6 @@ from datetime import date
 
 from quant.engine.decisions import format_item_line
 from quant.engine.invest_plan import propose_by_class
-from quant.ui import copy as C
 
 
 def _holdings():
@@ -58,9 +57,3 @@ def test_sell_line_is_one_verb_one_ticker():
     assert line == "Sell ~65 EUR of Nasdaq 100 (SXRV.DE)"
     assert "about" not in line
 
-
-def test_one_class_word_mapping():
-    # R6/A1: one mapping module, no synonym drift.
-    assert C.CLASS_LABELS["FORTRESS"] == "Long-term"
-    assert C.CLASS_LABELS["ALPHA"] == "Active"
-    assert C.CLASS_LABELS["SPECULATIVE"] == "Speculative"

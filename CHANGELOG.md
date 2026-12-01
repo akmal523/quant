@@ -28,6 +28,21 @@ The bot shows what it is watching, not only what you own.
   idea already needs high), and the sell + buy fees (2 x 1 EUR) must be under 1%
   of the position, so no swap is suggested for a holding under 200 EUR.
 
+### Removed
+
+- Dead code only reached by its own tests: `AccountState.risk_limits`,
+  `AccountState.cash_is_set`, `occasions.set_remind_days`, the unused
+  `max_workers` funnel parameters and `FUNNEL_MAX_WORKERS`.
+- Six tests that did no real work: two with assertions that could never fail,
+  one comparing constants with themselves, three exact duplicates. Line coverage
+  is unchanged (73%); 763 tests remain.
+
+### Documentation
+
+- README rewritten: features, quick start, first-time setup, the full rule
+  table with thresholds, Telegram commands, privacy and network access, command
+  line, and the project structure. Repository description and topics updated.
+
 ## [10.10.1] - 2026-12-01
 
 The three judgement calls from the 10.10.0 math audit.

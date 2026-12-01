@@ -1,159 +1,261 @@
 # Quant-AI
 
+[![CI](https://github.com/akmal523/quant/actions/workflows/ci.yml/badge.svg)](https://github.com/akmal523/quant/actions/workflows/ci.yml)
+[![Docs](https://github.com/akmal523/quant/actions/workflows/docs.yml/badge.svg)](https://akmal523.github.io/quant/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 A daily portfolio manager for one EUR-based investor on Trade Republic.
 
-You enter what you own; the app reviews it against your targets and says in plain
-language what to buy, sell, or leave alone. You place the orders in the broker app.
+You enter what you own. Every trading day Quant-AI refreshes prices, scores
+each holding, and tells you in plain language what to buy, sell, swap or leave
+alone, through a local browser app and a Telegram bot. You place the orders
+yourself in the broker app; Quant-AI never trades and never connects to your
+broker account.
 
-## Install
+> Quant-AI is a personal tool, not financial advice. It applies fixed,
+> documented rules to your own numbers. Check every suggestion before you act.
 
-Requires Python 3.11 or newer.
+## Contents
 
-    ./install.sh        # Windows: install.bat
+- [Features](#features)
+- [Quick start](#quick-start)
+- [First-time setup](#first-time-setup)
+- [How the advice works](#how-the-advice-works)
+- [Telegram bot](#telegram-bot)
+- [Savings plan, birthdays and calendar](#savings-plan-birthdays-and-calendar)
+- [Your data and privacy](#your-data-and-privacy)
+- [Command line](#command-line)
+- [Project structure](#project-structure)
+- [Development](#development)
+- [Documentation](#documentation)
 
-## Start
+## Features
 
-    ./start.sh          # Windows: start.bat
+- **One to-do list.** Every rule feeds one list, grouped into *Today* and
+  *This month*. Each item is one action with one reason and a euro amount.
+- **Explained scores.** Price trend (momentum and the 200-day average), five
+  fundamentals for stocks, and the tone of recent news headlines (FinBERT,
+  optional). A part without data is left out and the confidence drops; it is
+  never guessed.
+- **Classes and targets.** Each holding is *core* (long-term, bought through
+  the savings plan), *active* or *speculative*, with a target share of the
+  portfolio.
+- **Swaps with a hurdle.** An active holding is only swapped when a better idea
+  clearly beats it after fees, tax and score noise.
+- **Telegram bot.** Update holdings, log buys and sells, see the list and what
+  the rules are watching, from your phone.
+- **Morning digest.** One Telegram message per trading day: value, day change,
+  market trend, what to do, what is being watched, news, upcoming birthdays.
+- **Savings plan aware.** Knows the broker buys your plan automatically and
+  reminds you to record it.
+- **Birthdays and gift budgets**, optionally read from your Google, Outlook or
+  Apple calendar.
+- **Local and private.** All data stays in a folder on your computer.
 
-## Update
+## Quick start
 
-    ./update.sh         # Windows: update.bat
+Requirements: Python 3.11 or newer on Linux, macOS or Windows. The daily timer
+and the background bot use systemd (Linux).
 
-`update` backs up your data first, pulls the new version, reinstalls and migrates
-the database.
+| Step | Linux / macOS | Windows |
+|------|---------------|---------|
+| Install | `./install.sh` | `install.bat` |
+| Start the app | `./start.sh` | `start.bat` |
+| Update | `./update.sh` | `update.bat` |
 
-## How it works
+`start` opens the app in your browser. `update` backs up your data first, pulls
+the new version, reinstalls and migrates the database.
 
-1. **Update holdings**: type each position from the broker app (value, profit,
-   average cost per share) and confirm. Saving is the only way data enters.
-2. **Portfolio**: total value, the day's change, and the ONE list of what to do,
-   grouped into *Today* and *This month*. Each item is one action with one reason.
-   Set each holding's class and target under **Update holdings → Class and
-   target**; a holding without a target gets no buy/sell advice.
-3. **Full analysis**: per-holding drill-down, the research funnel (ideas), the
-   market trend and the pipeline health. **Run analysis** fetches fresh prices,
-   fundamentals and news headlines and rescores everything.
-4. **History** and **Settings**: the trade ledger, the advice log, the Telegram
-   bot, Refresh prices, Update software, Back up now.
+For news sentiment (optional, about 1 GB):
 
-Scores are simple and explained: price trend (momentum and the 200-day
-average), five fundamentals for stocks, and the tone of recent news headlines
-(FinBERT, optional `news` extra). A part without enough data is left out and the
-confidence drops; it is never guessed.
+    .venv/bin/pip install -e ".[news]" --extra-index-url https://download.pytorch.org/whl/cpu
 
-An optional daily timer (`schedule`, see below; Linux with systemd) refreshes
-prices and re-evaluates the list on trading days, and each morning sends one
-Telegram digest: value, day change, the market trend, what to do, what it is
-watching (score, loss-alert distance, best swap candidate per holding),
-notable news and any problems. Mail is not supported.
+## First-time setup
 
-## Telegram bot: update holdings and log actions from your phone
+1. **Enter your holdings.** Open **Update holdings** and type each position from
+   the broker app: current value, profit, and average cost per share. Fill
+   **Plan_EUR_month** for a holding bought through a savings plan. Confirm to
+   save; saving is the only way data enters.
+2. **Set classes and targets.** Under **Update holdings -> Class and target**
+   give each holding a class and a target percent; targets should add up to
+   100%. A holding without a target is treated as *active*: it gets alerts and
+   swap checks, but no "buy more" or "sell part" advice.
+3. **Set cash and the savings-plan day** in **Settings**.
+4. **Run analysis** once on the Full analysis page. It fetches prices,
+   fundamentals and news, and scores everything.
+5. **Optional: Telegram.** Settings -> Set up Telegram, then **Run the bot in
+   the background**. See [Telegram bot](#telegram-bot).
+6. **Optional: the daily timer.** `quant schedule` refreshes prices and sends
+   the digest every trading day (Linux).
 
-Set up Telegram first (Settings → Set up Telegram, or `notify-setup`). Then
-start the bot on the computer that holds your data, either way:
+## How the advice works
 
-- **Settings → Telegram bot → Run the bot in the background** (or
-  `bot --install`): a systemd user service that starts with the computer and
-  restarts itself after an error. **Stop the bot** (`bot --off`) removes it.
-- `bot` in a terminal, for a try-out (Ctrl+C stops it).
+Every rule is in [`quant/engine/action_taxonomy.py`](quant/engine/action_taxonomy.py)
+and every threshold in [`quant/config.py`](quant/config.py).
 
-`bot --status` says whether it runs; `bot --restart` restarts it; `upgrade`
-restarts it for you, so after an update it runs the new code. Its log:
-`journalctl --user -u quant-bot`.
+| Action | When | Applies to |
+|--------|------|------------|
+| Sell part / Buy | more than 5 percentage points away from the target share | holdings with a target |
+| Review: loss | 20% or more below what you paid | active and speculative |
+| Review: crash | a fall of 15% or more within 7 days | all |
+| Review: score | score below 40 (medium or high confidence) | active and speculative |
+| Stop-loss / take-profit | -50% / +100% from what you paid | speculative only |
+| Review: risk | the speculative part above its cap | the speculative part |
+| Review: market | the market trend turns down | active part, no new buys |
+| Swap | a high-confidence idea scores more than 5 points above the holding, the holding's score is medium or high confidence, and the two order fees are under 1% of the position | active and speculative |
 
-Send `/commands` (or tap "/" in the chat for the menu). Only the chat id saved
-in Settings is answered.
+Sells round down to 5 EUR and are never under 25 EUR; buys round to 10 EUR.
+When nothing crosses a limit the list says "Nothing to do", and `/watch` shows
+how close each holding is.
+
+## Telegram bot
+
+Set up Telegram first (Settings -> Set up Telegram, or `quant notify-setup`).
+Then run the bot on the computer that holds your data:
+
+- **Settings -> Telegram bot -> Run the bot in the background**, or
+  `quant bot --install`: a systemd user service that starts with the computer
+  and restarts after an error. `quant bot --off` removes it.
+- `quant bot` in a terminal for a try-out (Ctrl+C stops it).
+
+`quant bot --status` and `quant bot --restart` manage it; `quant upgrade`
+restarts it for you. Log: `journalctl --user -u quant-bot`. Only the chat id
+saved in Settings is answered.
 
 | Command | What it does |
 |---------|--------------|
 | `/portfolio` | holdings, value, profit, now vs target |
+| `/todo`, `/done N` | the to-do list, numbered; mark item N done |
+| `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |
 | `/set SYMBOL VALUE PROFIT [COST]` | the broker numbers for one holding (COST is needed for a new one) |
-| `/buy SYMBOL EUR [PRICE]` | add a buy; the price per share defaults to the latest close |
+| `/buy SYMBOL EUR [PRICE]` | record a buy; the price defaults to the latest close |
 | `/sell SYMBOL EUR\|all [PRICE]` | record a sell |
 | `/confirm`, `/cancel` | save or drop the pending change |
-| `/todo`, `/done N` | the ONE list, numbered; mark item N done |
+| `/class` | list classes and targets |
+| `/class SYMBOL core\|active\|spec [TARGET%]` | set one, e.g. `/class NVDA active 10` |
 | `/history` | the latest trades and done actions |
-| `/class`, `/class SYMBOL core\|active\|spec [TARGET%]` | list classes and targets; set one (a new holding is Active with no target until set) |
-| `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |
 | `/dates` | birthdays and holidays in the next 60 days, with budgets |
-| `/gift` | the whole year of occasions and the monthly gift pot |
-| `/gift add NAME DD.MM [BUDGET]` | add an occasion (`/gift add "Aunt Clara" 29.12 20`) |
-| `/gift remove NAME`, `/gift pot EUR` | remove one; set the monthly gift pot |
-| `/gift import [BUDGET]` | add every yearly all-day event from your calendar |
-| `/calendar` | calendar status: connected, events found, which are matched |
-| `/calendar LINK`, `/calendar off` | connect your calendar (the bot deletes your message so the link does not stay in the chat); disconnect |
-| `/commands`, `/help` | the list with examples |
+| `/gift` | the year of occasions and the monthly gift pot |
+| `/gift add NAME DD.MM [BUDGET]` | add an occasion, e.g. `/gift add "Aunt Clara" 29.12 20` |
+| `/gift remove NAME`, `/gift pot EUR`, `/gift import [BUDGET]` | remove one; set the pot; import yearly events from your calendar |
+| `/calendar`, `/calendar LINK`, `/calendar off` | calendar status; connect (your message is deleted); disconnect |
+| `/commands` | the list with examples |
 
-A change is shown as the same review as **Update holdings** and is written only
-on `/confirm`, through **Confirm and save** (table, ledger, value chart, the ONE
-list), into the data folder on this computer. `/done` is **Mark done**.
-Decimals may use a comma (`12,5`).
+Portfolio changes (`/set`, `/buy`, `/sell`) are shown as a review and saved only
+on `/confirm`. `/class`, `/gift` and `/calendar` apply at once. Decimals may use
+a comma (`12,5`).
 
-**While the computer is off or asleep**, Telegram keeps your messages for up to
-24 hours; when the bot starts again it answers them in order, and each such
-answer says when you sent it. A pending change (sent `/buy`, not yet
-`/confirm`) survives a restart. Messages older than 24 hours are dropped by
-Telegram; for an always-on bot, run the app on a machine that stays on.
+While the computer is off or asleep, Telegram keeps your messages for up to 24
+hours, and the bot answers them in order when it starts. For an always-on bot,
+run Quant-AI on a machine that stays on.
 
-## Savings plan, birthdays and your calendar
+## Savings plan, birthdays and calendar
 
-**Savings plan.** Set the plan day in **Settings** and the monthly amount per
-holding in the **Plan_EUR_month** column of **Update holdings**. The broker runs
-the plan by itself, so it is never a to-do: the digest and `/todo` say the day
-before (and on the day) "savings plan buys 200 EUR … automatically - nothing to
-do". If no buy is recorded after the date, they tell you which `/buy` to send.
+**Savings plan.** The broker runs the plan by itself, so it is never a to-do.
+The day before and on the day, the digest and `/todo` say "savings plan buys
+200 EUR ... automatically - nothing to do". If no buy is recorded afterwards,
+they tell you which `/buy` to send.
 
 **Birthdays and gifts.** Keep a list of occasions (name, date, budget) and a
-monthly gift pot; Easter is computed every year. The morning digest shows
-"Coming up" a week ahead (`remind_days_before`), and `/dates` / `/gift` list
-them. Edit the list in any of three ways:
+monthly gift pot; Easter is computed every year. The digest shows *Coming up* a
+week ahead. Edit the list with `/gift`, in **Settings -> Birthdays & calendar**,
+or by hand in `occasions.yaml` (see
+[`examples/occasions.example.yaml`](examples/occasions.example.yaml)).
 
-- Telegram: `/gift add`, `/gift remove`, `/gift pot`, `/gift import`;
-- **Settings → Birthdays & calendar**: an editable table and the gift pot;
-- by hand: `occasions.yaml` in the data folder (see
-  [`examples/occasions.example.yaml`](examples/occasions.example.yaml)).
+**Connect a calendar (optional).** Any calendar with an iCal (`.ics`) link works.
+For Google Calendar:
 
-**Connect your calendar (optional).** Any calendar that gives an iCal (`.ics`)
-link works: Google, Outlook, Apple, Nextcloud. For Google Calendar:
-
-1. Open Google Calendar in a browser → the gear icon → **Settings**.
+1. Open Google Calendar in a browser, then the gear icon -> **Settings**.
 2. Under *Settings for my calendars*, click your calendar.
 3. In **Integrate calendar**, copy **Secret address in iCal format**.
-4. Give it to Quant-AI in one of these ways:
-   - Telegram: send `/calendar <link>`. The bot saves it and deletes your
-     message.
-   - **Settings → Birthdays & calendar**: paste it into the hidden field and
-     click **Save link**.
-   - Terminal: `quant calendar --set`. It asks for the link without echoing it.
+4. Give it to Quant-AI: send `/calendar <link>` in Telegram, paste it in
+   **Settings -> Birthdays & calendar -> Save link**, or run
+   `quant calendar --set`.
 
-The link is stored only in `.env.local` next to your data folder (mode 600),
-as `QUANT_CALENDAR_ICS_URL`. It is never logged or shown. The calendar is read
-at most once a day. An event whose title contains an occasion's `match` text
-sets that occasion's date, and `/calendar` lists birthdays that are not in your
-list yet. Treat the link like a password: anyone who has it can read your
-calendar. If it leaks, reset it in the same Google settings page. Remove it with
-`/calendar off`, **Remove link**, or `quant calendar --off`.
+The link is stored only in `.env.local` next to your data folder (mode 600) and
+is never logged or shown. The calendar is read at most once a day. Treat the
+link like a password; if it leaks, reset it on the same Google settings page.
 
-## Where your data lives
+## Your data and privacy
 
-Your positions, settings, database and backups live in your per-user data folder
-(shown in Settings; on Linux `~/.local/share/quant-ai`), never in the repository.
-Set `QUANT_DATA_DIR` to use a different folder.
+- Your positions, settings, database and backups live in your per-user data
+  folder (on Linux `~/.local/share/quant-ai`), never in the repository. Set
+  `QUANT_DATA_DIR` to use another folder.
+- Secrets (the Telegram token, the calendar link) live in local files with mode
+  600.
+- Network access, all outgoing: prices, fundamentals and headlines from Yahoo
+  Finance; exchange rates from frankfurter.dev; index member lists from
+  Wikipedia; the FinBERT model from Hugging Face (once, with the `news` extra);
+  Telegram; and your calendar link if you set one. Your holdings are never sent
+  anywhere except to your own Telegram chat.
+- Back up with **Settings -> Back up now** or `quant backup`. See
+  [docs/backup.md](docs/backup.md).
 
-Back up with **Settings → Back up now**. See [docs/backup.md](docs/backup.md).
+## Command line
 
-## Command line (optional)
+The app needs no terminal. For scripting:
 
-The app needs no terminal. For scripting, the same commands are available as
+    .venv/bin/quant <command>        # Windows: .venv\Scripts\quant <command>
 
-    .venv/bin/python -m quant.cli <command>      # Windows: .venv\Scripts\python -m quant.cli <command>
+| Command | What it does |
+|---------|--------------|
+| `dash` | start the browser app |
+| `refresh` | fetch market data and analyse your holdings |
+| `daily` | the daily check (used by the timer) |
+| `schedule [--off\|--status]` | install, remove or report the daily timer |
+| `bot [--install\|--off\|--status\|--restart]` | the Telegram bot |
+| `notify-setup` | set up Telegram in the terminal |
+| `calendar [--set\|--off\|--import]` | calendar status, connect, disconnect, import |
+| `backup` | archive your data (tar.gz) |
+| `upgrade` | update to the latest version |
+| `doctor` | read-only diagnosis, safe to paste into an issue |
 
-(or plain `quant <command>` inside an activated environment). Commands: `dash`, `calendar` (status; `--set`, `--off`, `--import`),
-`refresh`, `daily`, `upgrade`, `backup`, `doctor`; `schedule` installs the daily
-timer (`schedule --off` removes it, `schedule --status` reports it).
+## Project structure
+
+    quant/
+      dashboard.py        Streamlit entry point
+      pages/              the five app pages (Portfolio, Update, Analysis, History, Settings)
+      ui/                 copy, formatting, tables and cards for the pages
+      engine/             the decision engine
+        action_taxonomy.py       every buy / sell / review / swap rule
+        score_model.py           trend, fundamentals and news scores
+        today_list.py            builds the one to-do list
+        daily.py, scheduler.py   the daily run and the systemd timer
+        notify.py                the morning Telegram digest
+        telegram_bot.py          the Telegram bot
+        occasions.py, reminders.py   birthdays, calendar, savings plan
+        ledger.py, confirm.py, mtm.py   trades, saving, portfolio value
+      data/               market data, fundamentals, news, the DuckDB store
+      portfolio/          holdings, account, classes and targets, tax
+      reporting/          stored analysis results
+      cli/                the `quant` command
+      config.py           every threshold and setting
+      paths.py            where data lives
+    tests/                pytest suite
+    scripts/              CI audits (no silent fallbacks, no user data in git)
+    docs/                 backup, performance, API reference (built with MkDocs)
+    examples/             example data files
+    data/                 shipped reference data (no user data)
+
+## Development
+
+    python -m venv .venv && source .venv/bin/activate
+    pip install -e ".[dev,dashboard]"
+    pytest -n auto                  # the test suite
+    ruff check quant tests          # lint
+    python scripts/audit_stubs.py   # no silent fallbacks
+
+CI runs the same checks on every push. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for style and the pull-request process, and [SECURITY.md](SECURITY.md) to report
+a vulnerability.
 
 ## Documentation
 
-- [`CONTEXT.md`](CONTEXT.md) — vocabulary, architecture and the binding rules
-- [`CHANGELOG.md`](CHANGELOG.md) — version history
-- [`docs/`](docs/) — backup, performance, the stub/fallback policy, API reference
+- [CONTEXT.md](CONTEXT.md): vocabulary, architecture and the binding rules
+- [CHANGELOG.md](CHANGELOG.md): version history
+- [API reference and guides](https://akmal523.github.io/quant/)
+
+## License
+
+[MIT](LICENSE). Not financial advice; use at your own risk.

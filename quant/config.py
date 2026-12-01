@@ -61,7 +61,6 @@ FUNNEL_MIN_PRICE = 5.0
 FUNNEL_MIN_DAILY_VOLUME = 1_000_000   # min daily dollar volume (price*volume)
 FUNNEL_STAGE1_TARGET = 300             # soft cap on Stage 1 survivors
 FUNNEL_TOP_N = 24                      # Stage 2 survivors for heavy analysis
-FUNNEL_MAX_WORKERS = 10
 
 
 # ── v10.7.3 (Part 5.1): ONE invested-pool target map ──────────────────────────

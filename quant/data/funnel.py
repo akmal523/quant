@@ -23,7 +23,6 @@ import pandas as pd
 
 from quant.cli.output import reporter
 from quant.config import (
-    FUNNEL_MAX_WORKERS,
     FUNNEL_MIN_DAILY_VOLUME,
     FUNNEL_MIN_PRICE,
     FUNNEL_STAGE1_TARGET,
@@ -43,7 +42,6 @@ def stage1_liquidity(
     symbols: list[str],
     min_price: float = FUNNEL_MIN_PRICE,
     min_daily_volume: float = FUNNEL_MIN_DAILY_VOLUME,
-    max_workers: int = FUNNEL_MAX_WORKERS,
     stage1_target: int | None = None,
 ) -> list[str]:
     """Filter the broad universe by liquidity and viability.
@@ -122,7 +120,6 @@ def momentum_score(close: pd.Series) -> float:
 def stage2_momentum(
     symbols: list[str],
     top_n: int = FUNNEL_TOP_N,
-    max_workers: int = FUNNEL_MAX_WORKERS,
 ) -> list[str]:
     """Fetch 1y history for survivors (batched), rank by momentum, return top_n.
 

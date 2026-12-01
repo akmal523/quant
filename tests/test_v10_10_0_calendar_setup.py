@@ -71,9 +71,8 @@ def test_add_remove_pot_import(env):
     O.add_occasion("Aunt Clara", "16.03.", budget_eur="12,5")
     O.add_occasion("Easter", "easter")
     O.set_gift_pot(35)
-    O.set_remind_days(5)
     cfg = O.load_config()
-    assert cfg["gift_pot_eur_month"] == 35 and cfg["remind_days_before"] == 5
+    assert cfg["gift_pot_eur_month"] == 35
     clara = cfg["occasions"][0]
     assert clara["date"] == "03-16" and clara["match"] == "Aunt Clara"
     assert clara["budget_eur"] == 12.5

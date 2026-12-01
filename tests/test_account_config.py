@@ -23,14 +23,7 @@ def test_load_account_reads_yaml(tmp_path):
 def test_missing_file_yields_empty_cash(tmp_path):
     a = load_account(str(tmp_path / "nope.yaml"))
     assert a.cash_eur is None
-    assert not a.cash_is_set
     assert not a.loaded
-
-
-def test_each_profile_maps_to_documented_limits():
-    for name, limits in RISK_PROFILES.items():
-        a = AccountState("EUR", 0.0, name, True)
-        assert a.risk_limits() == limits
 
 
 def test_unknown_profile_falls_back(tmp_path):

@@ -6,7 +6,6 @@ table lists every stage with its status; the manifest drives the empty states.
 from __future__ import annotations
 
 from quant.engine import manifest
-from quant.ui import copy as C
 
 
 def test_safe_score_never_renders_none():
@@ -33,19 +32,3 @@ def test_pipeline_health_lists_every_stage():
     assert all(manifest.stage_word(r["stage"]) != r["stage"] or
                r["stage"] in ("prices", "valuation") for r in rows)
 
-
-def test_research_rows_have_stage_and_no_literal_none():
-    from quant.ui.pages import _research_rows
-
-    # Empty universe: no rows, and the caller renders an explicit empty state.
-    rows = _research_rows([])
-    assert isinstance(rows, list)
-    for r in rows:
-        assert r["Stage"] in ("Held", "Watchlist", "Idea", "Rejected")
-        assert "None" not in str(r["Score"])
-
-
-def test_research_copy_exists():
-    assert C.TAB_RESEARCH == "Research"
-    assert C.SEC_PIPELINE_HEALTH == "Pipeline health"
-    assert C.BTN_RUN_ANALYSIS == "Run analysis"

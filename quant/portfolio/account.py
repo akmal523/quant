@@ -9,7 +9,6 @@ Invariants:
   - load_account() never raises; returns an AccountState.
   - cash_eur is None when the file is missing or the key is absent.
   - risk_profile is one of RISK_PROFILES keys, else DEFAULT_RISK_PROFILE.
-  - risk_limits() returns the documented tuple for the profile.
 
 Dependencies: yaml, quant.paths, quant.config.
 """
@@ -37,19 +36,6 @@ class AccountState:
     savings_plan_day: int | None = None
     # v10.8.0 (2.5): the date the user last saved the cash figure (ISO string).
     cash_updated: str | None = None
-
-    def risk_limits(self) -> tuple[float, float, float]:
-        """Return (long_term_min, active_max, max_position) of the INVESTED pool.
-
-        v10.7.0: the old cash floor is removed. Operational cash is not an
-        investment buffer and is never constrained.
-        """
-        return RISK_PROFILES.get(self.risk_profile, RISK_PROFILES[DEFAULT_RISK_PROFILE])
-
-    @property
-    def cash_is_set(self) -> bool:
-        """True when an operational-cash figure has been entered."""
-        return self.cash_eur is not None
 
 
 def load_account(path: str | None = None) -> AccountState:

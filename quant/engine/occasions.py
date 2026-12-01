@@ -434,18 +434,6 @@ def set_gift_pot(eur) -> None:
     _save_config(cfg)
 
 
-def set_remind_days(n) -> None:
-    try:
-        days = int(n)
-    except (TypeError, ValueError):
-        raise ValueError(f"Not a number: {n}") from None
-    if not 0 <= days <= 365:
-        raise ValueError("Remind days must be between 0 and 365.")
-    cfg = _load_for_edit()
-    cfg["remind_days_before"] = days
-    _save_config(cfg)
-
-
 def replace_occasions(rows: list[dict]) -> None:
     """Save an edited table of {name, date 'DD.MM'|'easter', budget_eur, match}."""
     cfg = _load_for_edit()

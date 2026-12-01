@@ -30,18 +30,6 @@ def test_modified_dietz_excludes_deposit():
     assert abs(ret) < 1e-9
 
 
-def test_modified_dietz_dividend_is_outflow():
-    start = date(2026, 9, 1)
-    end = date(2026, 10, 1)
-    mid = date(2026, 9, 16)
-    # 20 EUR dividend leaves invested, no market move: return must be 0.
-    ret = flows.modified_dietz(
-        1000.0, 980.0,
-        [{"date": mid, "type": "dividend", "amount_eur": 20.0}],
-        start, end)
-    assert abs(ret) < 1e-9
-
-
 def test_modified_dietz_market_move_only():
     start = date(2026, 9, 1)
     end = date(2026, 10, 1)

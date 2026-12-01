@@ -1,9 +1,9 @@
 # Quant-AI
 
-A daily portfolio manager for one EUR-based investor on Trade Republic: one
-snapshot after the market close, plain-language buy / sell / leave-alone advice,
-orders placed in the broker app. The browser app is the product; the terminal is
-an optional power tool.
+A daily portfolio manager for one EUR-based investor on Trade Republic. Every
+trading day it refreshes prices, scores each holding, and says in plain language
+what to buy, sell, swap or leave alone, through a local browser app and a
+Telegram bot. Orders are placed by you in the broker app; Quant-AI never trades.
 
 This site hosts the auto-generated API reference. For install, start and update,
 see the [project README](https://github.com/akmal523/quant#readme).

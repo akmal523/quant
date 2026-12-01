@@ -122,16 +122,6 @@ def test_savings_plan_eur_month_is_separate():
     assert all(o["how"] == "Savings plan" for o in plan["savings_plan"])
 
 
-def test_class_now_sums_to_100_percent():
-    holdings = [
-        {"symbol": "EUNL.DE", "tier": "FORTRESS", "value_eur": 500.0},
-        {"symbol": "SXRV.DE", "tier": "ALPHA", "value_eur": 300.0},
-        {"symbol": "5J50.DE", "tier": "SPECULATIVE", "value_eur": 200.0},
-    ]
-    plan = propose_by_class(100.0, holdings, "balanced")
-    assert abs(sum(r["now_pct"] for r in plan["classes"]) - 100.0) < 1e-6
-
-
 # ── A1: the canonical class words ─────────────────────────────────────────────
 
 def test_class_labels_are_canonical():
