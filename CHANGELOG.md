@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.15.0] - 2026-12-01
+
+Core funds from a shortlist, not from scores (release 5 of the plan redesign).
+
+### Added
+
+- **Core fund shortlist** (`quant/_data/core_funds.csv`, `quant/engine/core_funds.py`):
+  ten broad accumulating UCITS ETFs with ISIN and yearly cost (TER, checked
+  December 2026) across All-World, ACWI, ACWI IMI, World, Emerging Markets,
+  S&P 500 and Europe.
+- **Plan card core notes**: with no core fund, one all-world recommendation;
+  with core funds, three checks: a sector or theme fund in core, two funds where
+  one index contains the other, and a cheaper fund for the same market (at
+  least 0.10% a year; switch the plan, never sell).
+- **`/plan funds`** lists the shortlist with a one-fund and a two-fund
+  (World 90% + EM 10%) suggestion; **`/plan fund add SYMBOL INDEX TER [NAME]`**
+  adds your own fund to `core_funds_user.csv`.
+
+### Changed
+
+- Messages that pointed at "Refresh prices" now point at Settings -> Run analysis.
+
 ## [10.14.0] - 2026-12-01
 
 Fewer things to learn (release 4 of the plan redesign).

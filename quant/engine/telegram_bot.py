@@ -81,6 +81,7 @@ HELP = (
     "/plan - your monthly plan: income, spending, cash goal, savings plan, pots\n"
     "/plan FIELD VALUE - change one line, e.g. /plan income 650 (fields: income, "
     "spending, cash, share, invest, core, active, spec, cap)\n"
+    "/plan funds - the core fund shortlist; /plan fund add SYMBOL INDEX TER [NAME]\n"
     "/portfolio - holdings, value, profit, now vs target\n"
     "/set SYMBOL VALUE PROFIT [COST] - the broker numbers for one holding "
     "(COST = average cost per share; needed for a new holding)\n"
@@ -493,6 +494,16 @@ def _cmd_plan(args: list[str]) -> str:
     """Show the plan card, or change one field and echo what changed."""
     from quant.engine import plan as P
 
+    if args and args[0].lower() == "funds":
+        from quant.engine.core_funds import shortlist_reply
+
+        return shortlist_reply()
+    if len(args) >= 5 and args[0].lower() == "fund" and args[1].lower() == "add":
+        from quant.engine.core_funds import add_user_fund
+
+        row = add_user_fund(args[2], args[3], args[4], " ".join(args[5:]))
+        return (f"Added {row['name']} ({row['symbol']}, {row['index_key']}, "
+                f"{row['ter_pct']:.2f}%) to your fund list.")
     s, _w, lines = P.current()
     if not args:
         return "Your plan:\n" + "\n".join(f"- {x}" for x in lines)

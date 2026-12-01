@@ -102,3 +102,4 @@ docs/launch.md
 !data/themes.csv
 # Bundled package data (seeded into the user data dir on first run).
 !quant/_data/themes.csv
+!quant/_data/core_funds.csv

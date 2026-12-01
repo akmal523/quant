@@ -214,8 +214,28 @@ def pot_shares(holdings: list[dict] | None) -> dict:
             "share": {p: (value[p] / total * 100.0 if total > 0 else 0.0) for p in POTS}}
 
 
+def core_lines(holdings: list[dict] | None, shortlist: list[dict] | None) -> list[str]:
+    """Core-fund notes (v10.15.0): a recommendation when there is no core fund,
+    else the shortlist checks (sector fund, overlap, cheaper twin). Pure."""
+    if shortlist is None:
+        return []
+    from quant.engine import core_funds as CF
+
+    core = [{"symbol": h.get("symbol"), "name": h.get("name") or h.get("symbol")}
+            for h in holdings or [] if str(h.get("tier") or "").upper() == "FORTRESS"]
+    if not core:
+        rec = CF.recommend(1, shortlist)
+        if not rec:
+            return []
+        f = rec[0]
+        return [f"No core fund yet. One fund that owns the whole world: {f['name']} "
+                f"({f['symbol']}, {f['ter_pct']:.2f}% a year). /plan funds lists the "
+                "alternatives."]
+    return CF.check_core(core, shortlist)
+
+
 def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
-              holdings: list[dict] | None) -> dict:
+              holdings: list[dict] | None, shortlist: list[dict] | None = None) -> dict:
     """This month's flow. ``plan_eur`` is what the broker's savings plan buys."""
     spare = max(s.income - s.spending, 0.0)
     cash = _f(cash_now)
@@ -248,6 +268,7 @@ def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
         "invest_months": (_months_to(s.invest_goal, pots["total"], invest)
                           if s.invest_goal > 0 else None),
         "pots": pots, "gaps": gaps, "holding_targets": holding_targets,
+        "core_notes": core_lines(holdings, shortlist),
     }
 
 
@@ -302,6 +323,7 @@ def card_lines(s: PlanSettings, w: dict, today: date | None = None) -> list[str]
             out.append(f"Invested {_eur(w['invested'])} of {_eur(s.invest_goal)}; "
                        f"about {_month_name(today, w['invest_months'])} at this pace "
                        "(without market moves).")
+    out += [f"Core funds: {x}" for x in w.get("core_notes") or []]
     held = w.get("holding_targets")
     if held and any(abs(held[p] - s.pots[p]) > 1.0 for p in POTS):
         out.append("Your holding targets add up to " + ", ".join(
@@ -369,8 +391,10 @@ def current(today: date | None = None) -> tuple[PlanSettings, dict, list[str]]:
 
         df = load_portfolio(paths.DATA_PORTFOLIO)
         rows = [] if df is None or df.empty else df.to_dict("records")
+        from quant.engine.core_funds import load_shortlist
+
         w = waterfall(s, load_account().cash_eur, sum(_plan_amounts(rows).values()),
-                      holdings_view())
+                      holdings_view(), load_shortlist())
     except Exception as e:  # noqa: BLE001
         _log.debug("%s failed: %s", "plan.current", type(e).__name__)
         w = waterfall(s, 0.0, 0.0, [])

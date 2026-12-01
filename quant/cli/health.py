@@ -50,11 +50,11 @@ def _check_data_freshness() -> dict:
             if age > timedelta(days=3):
                 return {"name": "Data freshness", "status": "WARNING",
                         "message": f"Latest bar is {age.days} days old. "
-                                   "Press Refresh prices in Settings."}
+                                   "Press Run analysis in Settings."}
             return {"name": "Data freshness", "status": "OK",
                     "message": f"Latest bar is fresh ({latest.date()})."}
         return {"name": "Data freshness", "status": "WARNING",
-                "message": "No price data found. Press Refresh prices in Settings."}
+                "message": "No price data found. Press Run analysis in Settings."}
     except Exception as e:  # noqa: BLE001
         return {"name": "Data freshness", "status": "WARNING",
                 "message": f"Could not check data freshness: {e}"}

@@ -122,6 +122,16 @@ Invested money is split into three **pots** with targets you set:
 | Active | single stocks and themes; bought and sold on alerts and swaps |
 | Speculative | small bets up to a cap you choose; stop-loss and take-profit |
 
+**Core funds are not picked by scores.** A built-in shortlist of broad, cheap,
+accumulating ETFs (FTSE All-World, MSCI ACWI, MSCI World, Emerging Markets,
+S&P 500, Europe) with their yearly cost. With no core fund the plan recommends
+one fund that owns the whole world. With core funds it checks three things:
+a sector or theme fund in core (it belongs in active), two funds where one
+index contains the other (one is enough), and a fund that tracks the same
+market for at least 0.10% a year less (switch the savings plan, never sell).
+`/plan funds` lists the shortlist; `/plan fund add SYMBOL INDEX TER [NAME]`
+adds your own (stored in `core_funds_user.csv` in the data folder).
+
 `/plan` (or Home) shows the plan as sentences, for example *"100 EUR a month to
 cash until 10,000 EUR (now 8,800 EUR, about December 2027)"*. Change one line with
 `/plan income 650`; the reply lists exactly what changed. Fields: `income`,
@@ -166,6 +176,7 @@ saved in Settings is answered.
 | Command | What it does |
 |---------|--------------|
 | `/plan`, `/plan FIELD VALUE` | your monthly plan; change one line, e.g. `/plan spending 320` |
+| `/plan funds`, `/plan fund add SYMBOL INDEX TER [NAME]` | the core fund shortlist; add your own fund |
 | `/todo`, `/done N` | the to-do list, numbered; mark item N done |
 | `/buy SYMBOL EUR [PRICE]` | record a buy; the price defaults to the latest close |
 | `/sell SYMBOL EUR\|all [PRICE]` | record a sell |

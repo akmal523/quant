@@ -242,7 +242,7 @@ def _fetch_stage(conn: Any, run_id: str, stage: str, table: str, col: str,
                        coverage=manifest.coverage_text((covered, total)))
     return _record(conn, run_id, stage, manifest.STATUS_MISSING,
                    coverage=manifest.coverage_text((0, total)),
-                   error=f"nothing newer than {ttl} day(s); press Refresh prices")
+                   error=f"nothing newer than {ttl} day(s); press Run analysis in Settings")
 
 
 REGIME_META_KEY = "analysis_regime"
