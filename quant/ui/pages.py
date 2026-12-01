@@ -292,6 +292,7 @@ def _render_plan() -> None:
         return
     st.subheader("Your plan")
     st.markdown("\n".join(f"- {x}" for x in lines))
+    st.caption("Quant-AI applies the rules you set; it is not financial advice.")
     with st.expander("Change the plan"):
         answers = _plan_form(s, "plan_edit")
         if answers:

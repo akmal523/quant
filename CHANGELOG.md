@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.16.0] - 2026-12-01
+
+The program shows what it understood (release 6 of the plan redesign).
+
+### Added
+
+- **Plan setup in Telegram**: the first `/plan` asks five questions one at a
+  time (income, spending, cash goal, cash share, pot split), each with a
+  default; `ok` takes it, `/cancel` stops, and an unfinished setup survives a
+  bot restart. The answer is the plan read back as sentences. `/plan setup`
+  asks again.
+- **Monthly statement**: the day after the savings plan runs, the digest adds
+  "This month": the plan buy recorded or missing (with the /buy to send), other
+  buys and sales, and next month's plan, cash and free money. `/plan month`
+  shows it any time.
+- "Quant-AI applies the rules you set; it is not financial advice." under the
+  plan card and at the end of /help.
+
 ## [10.15.0] - 2026-12-01
 
 Core funds from a shortlist, not from scores (release 5 of the plan redesign).

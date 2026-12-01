@@ -132,6 +132,13 @@ market for at least 0.10% a year less (switch the savings plan, never sell).
 `/plan funds` lists the shortlist; `/plan fund add SYMBOL INDEX TER [NAME]`
 adds your own (stored in `core_funds_user.csv` in the data folder).
 
+**Setup and checking.** The first `/plan` in Telegram asks five questions,
+one at a time, each with a default (`ok` takes it); the browser asks the same
+on Portfolio. Afterwards the plan is shown back as sentences, so you can see
+what the program understood. The day after the savings plan runs, the morning
+digest adds a **This month** statement: the plan buy recorded or missing, other
+buys and sales, and what happens next month (`/plan month` shows it any time).
+
 `/plan` (or Home) shows the plan as sentences, for example *"100 EUR a month to
 cash until 10,000 EUR (now 8,800 EUR, about December 2027)"*. Change one line with
 `/plan income 650`; the reply lists exactly what changed. Fields: `income`,
@@ -177,6 +184,7 @@ saved in Settings is answered.
 |---------|--------------|
 | `/plan`, `/plan FIELD VALUE` | your monthly plan; change one line, e.g. `/plan spending 320` |
 | `/plan funds`, `/plan fund add SYMBOL INDEX TER [NAME]` | the core fund shortlist; add your own fund |
+| `/plan setup`, `/plan month` | answer the plan questions again; last month's statement |
 | `/todo`, `/done N` | the to-do list, numbered; mark item N done |
 | `/buy SYMBOL EUR [PRICE]` | record a buy; the price defaults to the latest close |
 | `/sell SYMBOL EUR\|all [PRICE]` | record a sell |

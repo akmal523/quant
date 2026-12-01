@@ -29,7 +29,7 @@ import math
 import os
 import tempfile
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 
 import yaml
 
@@ -378,6 +378,63 @@ def proceeds_target(w: dict) -> str | None:
     return max(ok, key=lambda p: ok[p]) if ok else None
 
 
+# ── Monthly statement (pure) ──────────────────────────────────────────────────
+
+def _prev_month(d: date) -> date:
+    return date(d.year - 1, 12, 1) if d.month == 1 else date(d.year, d.month - 1, 1)
+
+
+def _next_month(d: date) -> date:
+    return date(d.year + 1, 1, 1) if d.month == 12 else date(d.year, d.month + 1, 1)
+
+
+def statement_period(today: date, day: int) -> tuple[date, date, date]:
+    """(start, end, next plan date): the last full plan month before ``today``."""
+    from quant.engine.reminders import plan_date
+
+    this = plan_date(today, day)
+    if this > today:   # this month's plan has not run yet
+        this = plan_date(_prev_month(today), day)
+    start = plan_date(_prev_month(this), day)
+    return start, this - timedelta(days=1), plan_date(_next_month(this), day)
+
+
+def statement_lines(trades: list[dict], plan_amounts: dict, s: PlanSettings, w: dict,
+                    start: date, end: date, next_date: date) -> list[str]:
+    """Planned / happened / next month, as sentences. Pure."""
+    def _d(t):
+        d = t.get("date")
+        return d if isinstance(d, date) else date.fromisoformat(str(d)[:10])
+
+    period = [t for t in trades or [] if start <= _d(t) <= end]
+    plan_buys = other_buys = sells = 0.0
+    for t in period:
+        amt, sym = _f(t.get("amount_eur")), str(t.get("symbol") or "")
+        if str(t.get("action")) == "sell":
+            sells += amt
+        elif str(t.get("action")) == "buy":
+            p = plan_amounts.get(sym)
+            if p and abs(amt - p) <= 1.0:
+                plan_buys += amt
+            else:
+                other_buys += amt
+    span = f"{start.day} {start.strftime('%b')} - {end.day} {end.strftime('%b')}"
+    planned = sum(plan_amounts.values())
+    out = [f"Month {span}: savings plan {_eur(plan_buys)} recorded of {_eur(planned)} "
+           "planned" + ("." if plan_buys + 1 >= planned
+                        else " - record it with /buy once it shows in the broker.")]
+    if other_buys or sells:
+        out.append(f"Other buys {_eur(other_buys)}, sales {_eur(sells)}.")
+    nxt = f"{next_date.day} {next_date.strftime('%b')}"
+    line = f"Next: savings plan {_eur(w['plan'])} on {nxt}"
+    if w.get("to_cash"):
+        line += f", {_eur(w['to_cash'])} to cash"
+    if w.get("free_to"):
+        line += f", {_eur(w['free'])} free for the {POT_WORD[w['free_to']].lower()} pot"
+    out.append(line + ".")
+    return out
+
+
 # ── Reading the live state (I/O) ──────────────────────────────────────────────
 
 def current(today: date | None = None) -> tuple[PlanSettings, dict, list[str]]:
@@ -425,6 +482,31 @@ def money_for_list(conn=None, today: date | None = None) -> dict:
     if s.configured:
         out["budget"] = w["free"]
     return out
+
+
+def month_statement(today: date | None = None, conn=None) -> list[str]:
+    """The statement for the last plan month from stored data. Never raises."""
+    today = today or date.today()
+    try:
+        from quant.engine.reminders import _plan_amounts
+        from quant.engine.today_list import _rows
+        from quant.portfolio.account import load_account
+        from quant.portfolio.portfolio import load_portfolio
+
+        day = load_account().savings_plan_day
+        if not day:
+            return []
+        s, w, _lines = current(today)
+        df = load_portfolio(paths.DATA_PORTFOLIO)
+        rows = [] if df is None or df.empty else df.to_dict("records")
+        trades = [dict(zip(("date", "symbol", "action", "amount_eur"), r, strict=True))
+                  for r in _rows("SELECT date, symbol, action, amount_eur FROM trades",
+                                 conn=conn)]
+        start, end, nxt = statement_period(today, int(day))
+        return statement_lines(trades, _plan_amounts(rows), s, w, start, end, nxt)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "month_statement", type(e).__name__)
+        return []
 
 
 def as_dict(s: PlanSettings) -> dict:

@@ -1,3 +1,3 @@
 """Quant-AI: a daily portfolio manager for one investor on Trade Republic."""
 
-__version__ = "10.15.0"
+__version__ = "10.16.0"

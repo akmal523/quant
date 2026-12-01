@@ -81,6 +81,7 @@ HELP = (
     "/plan - your monthly plan: income, spending, cash goal, savings plan, pots\n"
     "/plan FIELD VALUE - change one line, e.g. /plan income 650 (fields: income, "
     "spending, cash, share, invest, core, active, spec, cap)\n"
+    "/plan setup - answer the plan questions again; /plan month - last month's statement\n"
     "/plan funds - the core fund shortlist; /plan fund add SYMBOL INDEX TER [NAME]\n"
     "/portfolio - holdings, value, profit, now vs target\n"
     "/set SYMBOL VALUE PROFIT [COST] - the broker numbers for one holding "
@@ -106,7 +107,8 @@ HELP = (
     "/gift and /calendar changes apply at once, no /confirm (not portfolio changes)\n"
     "/help, /commands - this list\n"
     "Decimals may use a comma: 12,5\n"
-    "Examples: /buy EUNL.DE 100 | /sell AMZN all | /set AMZN 180 30 150"
+    "Examples: /buy EUNL.DE 100 | /sell AMZN all | /set AMZN 180 30 150\n"
+    "Quant-AI applies the rules you set; it is not financial advice."
 )
 NO_PENDING = "Nothing to confirm. Change a holding first with /set, /buy or /sell."
 CANCELLED = "Change dropped. Nothing was written."
@@ -166,7 +168,7 @@ def _write_state(offset: int, session: Session) -> None:
         tmp = _state_path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"offset": int(offset), "pending": session.pending,
-                       "todo": session.todo}, f, default=str)
+                       "todo": session.todo, "setup": session.setup}, f, default=str)
         os.replace(tmp, _state_path())
     except Exception:  # noqa: BLE001
         pass
@@ -356,6 +358,8 @@ class Session:
         self.pending: dict | None = pending if isinstance(pending, dict) else None
         self.todo: list[dict] = todo if isinstance(todo, list) else []
         self.drop_message = False   # v10.10.0: set when the message holds a secret
+        setup = state.get("setup")    # v10.16.0: the plan questions, one at a time
+        self.setup: dict | None = setup if isinstance(setup, dict) else None
 
 
 def _propose(session: Session, rows: list[dict]) -> str:
@@ -490,10 +494,92 @@ def _cmd_done(session: Session, args: list[str]) -> str:
     return DONE.format(line=format_item_line(item))
 
 
-def _cmd_plan(args: list[str]) -> str:
+SETUP_STEPS = ("income", "spending", "cash_goal", "cash_share", "pots")
+SETUP_QUESTIONS = {
+    "income": "Question 1 of 5: how much money comes in each month (EUR)? Example: 600",
+    "spending": "Question 2 of 5: how much do you spend a month (food, transport, "
+                "gifts)? Send a number, or ok for {default} EUR (half of your income).",
+    "cash_goal": "Question 3 of 5: how much cash do you want to keep, not invested? "
+                 "Send a number, or ok for {default} EUR (three months of spending).",
+    "cash_share": "Question 4 of 5: of what is left each month, what percent goes to "
+                  "cash until that goal? Send a number, or ok for 50.",
+    "pots": "Question 5 of 5: how should invested money be split, core / active / "
+            "speculative? Core = broad funds by savings plan, active = single stocks, "
+            "speculative = small bets. Example: 80/18/2, or ok for that.",
+}
+
+
+def _setup_question(session: Session) -> str:
+    from quant.engine import plan as P
+
+    a = session.setup["answers"]
+    step = SETUP_STEPS[session.setup["step"]]
+    spending = a.get("spending") or round(a.get("income", 0) * P.DEFAULT_SPENDING_SHARE)
+    default = {"spending": round(a.get("income", 0) * P.DEFAULT_SPENDING_SHARE),
+               "cash_goal": spending * P.DEFAULT_CASH_GOAL_MONTHS}.get(step, "")
+    return SETUP_QUESTIONS[step].format(default=f"{default:,.0f}" if default != "" else "")
+
+
+def _setup_start(session: Session) -> str:
+    session.setup = {"step": 0, "answers": {}}
+    return ("Let us set up your monthly plan: five short questions. Send /cancel to "
+            "stop.\n" + _setup_question(session))
+
+
+def _setup_answer(session: Session, text: str) -> str:
+    """One answer of the plan questions; the last one saves and shows the plan."""
+    from dataclasses import replace
+
+    from quant.engine import plan as P
+
+    step = SETUP_STEPS[session.setup["step"]]
+    a = session.setup["answers"]
+    word = text.strip().lower()
+    if step == "pots":
+        if word in ("ok", "yes", "skip"):
+            a["pots"] = dict(P.DEFAULT_POTS)
+        else:
+            parts = [p for p in word.replace(",", ".").replace(" ", "/").split("/") if p]
+            if len(parts) != 3:
+                return "Send three numbers like 80/18/2, or ok."
+            a["pots"] = P.normalize_pots(dict(zip(P.POTS, (_num(x) for x in parts),
+                                                  strict=True)))
+    elif word in ("ok", "yes", "skip") and step != "income":
+        a[step] = None
+    else:
+        try:
+            v = _num(word.rstrip("%"))
+        except ValueError:
+            return "Please send a number" + ("." if step == "income" else ", or ok.")
+        if v < 0 or (step == "income" and v <= 0):
+            return "Please send a positive number."
+        a[step] = v / 100.0 if step == "cash_share" else v
+    session.setup["step"] += 1
+    if session.setup["step"] < len(SETUP_STEPS):
+        return _setup_question(session)
+    base = P.defaults_for(a["income"])
+    spending = a.get("spending") or base.spending
+    s = replace(base, spending=spending,
+                cash_goal=a.get("cash_goal") or spending * P.DEFAULT_CASH_GOAL_MONTHS,
+                cash_share=(a["cash_share"] if a.get("cash_share") is not None
+                            else P.DEFAULT_CASH_SHARE),
+                pots=a["pots"], spec_cap=max(P.DEFAULT_POTS["spec"], a["pots"]["spec"]))
+    P.save_settings(s)
+    session.setup = None
+    _s, _w, lines = P.current()
+    return ("Saved. Here is what I understood:\n" + "\n".join(f"- {x}" for x in lines)
+            + "\nChange any line with /plan FIELD VALUE. Add what you own with /set, "
+            "or on the Holdings page.")
+
+
+def _cmd_plan(args: list[str], session: Session | None = None) -> str:
     """Show the plan card, or change one field and echo what changed."""
     from quant.engine import plan as P
 
+    if args and args[0].lower() == "month":
+        lines = P.month_statement()
+        return ("\n".join(lines) if lines
+                else "Set the savings-plan day in Settings to get a monthly statement.")
     if args and args[0].lower() == "funds":
         from quant.engine.core_funds import shortlist_reply
 
@@ -505,6 +591,8 @@ def _cmd_plan(args: list[str]) -> str:
         return (f"Added {row['name']} ({row['symbol']}, {row['index_key']}, "
                 f"{row['ter_pct']:.2f}%) to your fund list.")
     s, _w, lines = P.current()
+    if session is not None and (args == ["setup"] or (not args and not s.configured)):
+        return _setup_start(session)
     if not args:
         return "Your plan:\n" + "\n".join(f"- {x}" for x in lines)
     if len(args) != 2:
@@ -688,6 +776,15 @@ def handle(text: str, session: Session) -> str:
         return UNKNOWN
     cmd = parts[0].split("@", 1)[0].lower()   # "/todo@MyBot" in a group
     args = parts[1:]
+    if session.setup is not None and not cmd.startswith("/"):
+        try:
+            return _setup_answer(session, text)
+        except Exception as e:  # noqa: BLE001
+            _log.debug("%s failed: %s", "setup", type(e).__name__)
+            return "Something went wrong. Send the answer again, or /cancel."
+    if session.setup is not None and cmd == "/cancel":
+        session.setup = None
+        return "Plan setup stopped. Send /plan to start again."
     try:
         if cmd in ("/start", "/help", "/commands"):
             return HELP
@@ -711,7 +808,7 @@ def handle(text: str, session: Session) -> str:
         if cmd == "/history":
             return _cmd_history()
         if cmd == "/plan":
-            return _cmd_plan(args)
+            return _cmd_plan(args, session)
         if cmd == "/watch":
             return _cmd_watch()
         if cmd == "/class":

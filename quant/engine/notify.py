@@ -143,6 +143,10 @@ def build_digest(snap: dict) -> str:
         lines.append("")
         lines.append("Savings plan:")
         lines += [f"- {x}" for x in snap["savings"]]
+    if snap.get("month"):
+        lines.append("")
+        lines.append("This month:")
+        lines += [f"- {x}" for x in snap["month"]]
     if snap.get("coming_up"):
         lines.append("")
         lines.append("Coming up:")
@@ -227,6 +231,22 @@ def _watch(holdings: list[dict]) -> list[str]:
         return []
 
 
+def _month(today: date) -> list[str]:
+    """The monthly statement, only on the day after the savings plan ran."""
+    try:
+        from quant.engine.plan import month_statement
+        from quant.engine.reminders import plan_date
+        from quant.portfolio.account import load_account
+
+        day = load_account().savings_plan_day
+        if not day or plan_date(today, int(day)) + timedelta(days=1) != today:
+            return []
+        return month_statement(today)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_month", type(e).__name__)
+        return []
+
+
 def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
                     today: date | None = None) -> dict:
     """Collect the digest inputs from the stores (reads only)."""
@@ -281,6 +301,7 @@ def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
             "since_pct": None if since is None else since * 100.0,
             "savings": _savings_lines(conn, today),
             "coming_up": _coming_up(today),
+            "month": _month(today),
             "regime_word": (f"{C.regime_word(key)} ({regime.get('confidence')} confidence)"
                             if key else ""),
             "items": items, "holdings": rows, "watch": _watch(holdings),
