@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.12.0] - 2026-12-01
+
+Your monthly plan: a waterfall into pots (releases 1 and 2 of the plan redesign).
+
+### Added
+
+- **Monthly plan** (`quant/engine/plan.py`, stored in `plan.yaml` in the data
+  folder): income -> spending budget -> cash goal (a share of the rest until it
+  is reached) -> savings plan -> free money to the pot furthest below target.
+  Free money under 25 EUR is carried over. Pots (core / active / speculative)
+  and the speculative cap are set by the user; no fixed risk profiles.
+- **"Your plan" card** on Home and **`/plan`** in Telegram: the plan as plain
+  sentences with dates (cash goal and investment goal ETAs), the real savings
+  plan next to the amount the pot split suggests, and pots now vs target.
+- **`/plan FIELD VALUE`** changes one line and replies with exactly what
+  changed. **Change the plan** on Home does the same with a form.
+- **Setup questions** on Home when there is no plan yet: five questions, each
+  with a default (spending half of income, cash goal three months of spending,
+  pots 80/18/2).
+
 ## [10.11.0] - 2026-12-01
 
 The bot shows what it is watching, not only what you own.

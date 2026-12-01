@@ -1,6 +1,6 @@
 # CONTEXT.md — Vocabulary, Architecture & Binding Rules
 
-The current state of Quant-AI (v10.11.0). Keep terminology consistent across
+The current state of Quant-AI (v10.12.0). Keep terminology consistent across
 code, docs and AI agents. This file states what is true **now**; superseded
 rulings are not repeated here. The version-by-version rulings up to v10.8.9 are
 archived verbatim in

@@ -59,6 +59,7 @@ LATE_SECONDS = 120         # an answer to an older message says it waited
 
 # The "/" menu Telegram shows in the chat (setMyCommands), in this order.
 COMMANDS = [
+    ("plan", "Your monthly plan; /plan FIELD VALUE changes one line"),
     ("portfolio", "Holdings, value, profit, now vs target"),
     ("todo", "What to do, numbered"),
     ("done", "N: mark item N of the last /todo done"),
@@ -78,6 +79,9 @@ COMMANDS = [
 
 HELP = (
     "Quant-AI commands:\n"
+    "/plan - your monthly plan: income, spending, cash goal, savings plan, pots\n"
+    "/plan FIELD VALUE - change one line, e.g. /plan income 650 (fields: income, "
+    "spending, cash, share, invest, core, active, spec, cap)\n"
     "/portfolio - holdings, value, profit, now vs target\n"
     "/set SYMBOL VALUE PROFIT [COST] - the broker numbers for one holding "
     "(COST = average cost per share; needed for a new holding)\n"
@@ -469,6 +473,24 @@ def _cmd_done(session: Session, args: list[str]) -> str:
     return DONE.format(line=format_item_line(item))
 
 
+def _cmd_plan(args: list[str]) -> str:
+    """Show the plan card, or change one field and echo what changed."""
+    from quant.engine import plan as P
+
+    s, _w, lines = P.current()
+    if not args:
+        return "Your plan:\n" + "\n".join(f"- {x}" for x in lines)
+    if len(args) != 2:
+        raise ValueError("Use: /plan FIELD VALUE, e.g. /plan income 650")
+    before = set(lines)
+    new = P.apply_edit(s, args[0], args[1])
+    P.save_settings(new)
+    _s, _w, after = P.current()
+    changed = [x for x in after if x not in before] or ["Nothing else changes."]
+    return ("Saved. What changed:\n" + "\n".join(f"- {x}" for x in changed)
+            + "\nSend /plan for the whole plan.")
+
+
 def _cmd_watch() -> str:
     from quant.engine.holdings_view import holdings_view
     from quant.engine.today_list import watch_lines
@@ -659,6 +681,8 @@ def handle(text: str, session: Session) -> str:
             return _cmd_done(session, args)
         if cmd == "/history":
             return _cmd_history()
+        if cmd == "/plan":
+            return _cmd_plan(args)
         if cmd == "/watch":
             return _cmd_watch()
         if cmd == "/class":

@@ -21,6 +21,7 @@ broker account.
 - [Features](#features)
 - [Quick start](#quick-start)
 - [First-time setup](#first-time-setup)
+- [Your monthly plan](#your-monthly-plan)
 - [How the advice works](#how-the-advice-works)
 - [Telegram bot](#telegram-bot)
 - [Savings plan, birthdays and calendar](#savings-plan-birthdays-and-calendar)
@@ -32,6 +33,10 @@ broker account.
 
 ## Features
 
+- **A monthly plan you can read.** Income flows down a waterfall: spending,
+  cash goal, savings plan, then free money to the pot furthest below target.
+  The plan is shown as plain sentences with dates, so you can check that the
+  program understood you.
 - **One to-do list.** Every rule feeds one list, grouped into *Today* and
   *This month*. Each item is one action with one reason and a euro amount.
 - **Explained scores.** Price trend (momentum and the 200-day average), five
@@ -73,21 +78,49 @@ For news sentiment (optional, about 1 GB):
 
 ## First-time setup
 
-1. **Enter your holdings.** Open **Update holdings** and type each position from
+1. **Answer the plan questions** on Home: income, spending budget, cash goal,
+   share of the rest that goes to cash, and how invested money is split into
+   pots. Every answer has a default.
+2. **Enter your holdings.** Open **Update holdings** and type each position from
    the broker app: current value, profit, and average cost per share. Fill
    **Plan_EUR_month** for a holding bought through a savings plan. Confirm to
    save; saving is the only way data enters.
-2. **Set classes and targets.** Under **Update holdings -> Class and target**
+3. **Set classes and targets.** Under **Update holdings -> Class and target**
    give each holding a class and a target percent; targets should add up to
    100%. A holding without a target is treated as *active*: it gets alerts and
    swap checks, but no "buy more" or "sell part" advice.
-3. **Set cash and the savings-plan day** in **Settings**.
-4. **Run analysis** once on the Full analysis page. It fetches prices,
+4. **Set cash and the savings-plan day** in **Settings**.
+5. **Run analysis** once on the Full analysis page. It fetches prices,
    fundamentals and news, and scores everything.
-5. **Optional: Telegram.** Settings -> Set up Telegram, then **Run the bot in
+6. **Optional: Telegram.** Settings -> Set up Telegram, then **Run the bot in
    the background**. See [Telegram bot](#telegram-bot).
-6. **Optional: the daily timer.** `quant schedule` refreshes prices and sends
+7. **Optional: the daily timer.** `quant schedule` refreshes prices and sends
    the digest every trading day (Linux).
+
+## Your monthly plan
+
+Each month money flows down a waterfall; each step fills before the next one
+gets anything:
+
+    income
+      -> spending budget              (what you live on)
+      -> cash goal                    (a share of the rest, until the goal is reached)
+      -> savings plan                 (what the broker buys automatically)
+      -> free money                   (to the pot furthest below its target;
+                                       under 25 EUR it is saved for next month)
+
+Invested money is split into three **pots** with targets you set:
+
+| Pot | Rule |
+|-----|------|
+| Core | broad world funds bought by the savings plan; never sold, drift is fixed by changing the plan |
+| Active | single stocks and themes; bought and sold on alerts and swaps |
+| Speculative | small bets up to a cap you choose; stop-loss and take-profit |
+
+`/plan` (or Home) shows the plan as sentences, for example *"100 EUR a month to
+cash until 10,000 EUR (now 8,800 EUR, about December 2027)"*. Change one line with
+`/plan income 650`; the reply lists exactly what changed. Fields: `income`,
+`spending`, `cash`, `share`, `invest`, `core`, `active`, `spec`, `cap`.
 
 ## How the advice works
 
@@ -125,6 +158,7 @@ saved in Settings is answered.
 
 | Command | What it does |
 |---------|--------------|
+| `/plan`, `/plan FIELD VALUE` | your monthly plan; change one line, e.g. `/plan spending 320` |
 | `/portfolio` | holdings, value, profit, now vs target |
 | `/todo`, `/done N` | the to-do list, numbered; mark item N done |
 | `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |

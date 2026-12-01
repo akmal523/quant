@@ -207,6 +207,7 @@ def page_home() -> None:
     if first_pct is not None:
         st.caption(f"since first purchase: {first_pct:+.1f}%")
 
+    _render_plan()
     R._render_value_chart(holdings)
 
     _render_tasks()
@@ -230,6 +231,75 @@ def page_home() -> None:
         st.info("Add what you own in Update holdings.")
 
     _render_invest_block(holdings)
+
+
+def _plan_form(s, key: str) -> dict | None:
+    """The plan questions with the current values (or defaults). Returns the
+    answers when submitted, else None."""
+    from quant.engine import plan as P
+
+    with st.form(key):
+        income = st.number_input("Income per month (EUR)", min_value=0.0, step=50.0,
+                                 value=float(s.income))
+        spending = st.number_input(
+            "Spending budget per month (EUR): food, transport, gifts. "
+            "Left empty (0) it is half of your income.",
+            min_value=0.0, step=25.0, value=float(s.spending))
+        cash_goal = st.number_input(
+            "Cash goal (EUR): money you keep in the account, not invested. "
+            "0 means three months of spending.",
+            min_value=0.0, step=500.0, value=float(s.cash_goal))
+        share = st.slider("Share of what is left that goes to cash until the goal",
+                          0, 100, int(round(s.cash_share * 100)), step=5)
+        invest_goal = st.number_input("Investment goal (EUR, optional)", min_value=0.0,
+                                      step=500.0, value=float(s.invest_goal))
+        st.caption("Pots: how your invested money is split. Core = broad funds by "
+                   "savings plan, never sold. Active = single stocks and themes. "
+                   "Speculative = small bets.")
+        c1, c2, c3, c4 = st.columns(4)
+        core = c1.number_input("Core %", 0.0, 100.0, float(s.pots["core"]), step=5.0)
+        active = c2.number_input("Active %", 0.0, 100.0, float(s.pots["active"]), step=5.0)
+        spec = c3.number_input("Speculative %", 0.0, 100.0, float(s.pots["spec"]), step=1.0)
+        cap = c4.number_input("Speculative cap %", 0.0, 100.0, float(s.spec_cap), step=1.0)
+        if not st.form_submit_button("Save plan", type="primary"):
+            return None
+    if income <= 0:
+        st.error("Enter your monthly income first.")
+        return None
+    spending = spending or round(income * P.DEFAULT_SPENDING_SHARE)
+    return {"income": income, "spending": spending,
+            "cash_goal": cash_goal or spending * P.DEFAULT_CASH_GOAL_MONTHS,
+            "cash_share": share / 100.0, "invest_goal": invest_goal,
+            "pots": P.normalize_pots({"core": core, "active": active, "spec": spec}),
+            "spec_cap": cap}
+
+
+def _render_plan() -> None:
+    """The "Your plan" card; the setup questions when there is no plan yet."""
+    from dataclasses import replace
+
+    from quant.engine import plan as P
+
+    s, _w, lines = P.current()
+    if not s.configured:
+        st.subheader("Set up your plan")
+        st.caption("Five questions. Every answer has a default and can be changed "
+                   "later here or with /plan in Telegram.")
+        answers = _plan_form(P.defaults_for(0.0), "plan_setup")
+        if answers:
+            P.save_settings(replace(s, configured=True, **answers))
+            st.rerun()
+        return
+    st.subheader("Your plan")
+    st.markdown("\n".join(f"- {x}" for x in lines))
+    with st.expander("Change the plan"):
+        answers = _plan_form(s, "plan_edit")
+        if answers:
+            before = set(lines)
+            P.save_settings(replace(s, configured=True, **answers))
+            _s, _w, after = P.current()
+            changed = [x for x in after if x not in before]
+            st.success("Saved. " + (" ".join(changed) if changed else "Nothing else changes."))
 
 
 def _day_delta() -> tuple[float, float, object]:

@@ -1,0 +1,326 @@
+"""
+plan.py — the monthly money plan: a waterfall into pots (v10.12.0).
+
+Intent: the user's whole month in one model they can hold in their head.
+Money flows down a waterfall and each step fills before the next one gets
+anything:
+
+    income -> spending budget -> cash goal -> savings plan -> free money
+
+Free money goes to the pot furthest below its target (core / active / spec);
+below ``MIN_ORDER_EUR`` it is carried over to next month, because a 1 EUR order
+fee on less than 25 EUR costs more than 4%.
+
+The settings live in ``plan.yaml`` in the user data dir. The savings-plan amount
+is never set here: it is what the broker really runs (``Plan_EUR_month`` in the
+holdings), so the plan can only describe the truth. A suggested plan amount is
+shown next to it when the two differ.
+
+Invariants:
+  - ``waterfall`` and ``card_lines`` are pure (no I/O).
+  - ``load_settings`` never raises; a missing file yields ``configured=False``.
+  - Pot targets always sum to 100; ``spec_cap`` is never below the spec target.
+  - Nothing here suggests a sell.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import os
+import tempfile
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date
+
+import yaml
+
+from quant import paths
+
+_log = logging.getLogger(__name__)
+
+PLAN_FILE = "plan.yaml"
+MIN_ORDER_EUR = 25.0
+ROUND_EUR = 5.0
+POTS = ("core", "active", "spec")
+POT_TIER = {"core": "FORTRESS", "active": "ALPHA", "spec": "SPECULATIVE"}
+POT_WORD = {"core": "Core", "active": "Active", "spec": "Speculative"}
+DEFAULT_POTS = {"core": 80.0, "active": 18.0, "spec": 2.0}
+DEFAULT_SPENDING_SHARE = 0.5
+DEFAULT_CASH_SHARE = 0.5
+DEFAULT_CASH_GOAL_MONTHS = 3
+
+
+@dataclass(frozen=True)
+class PlanSettings:
+    """What the user told us. Amounts in EUR per month unless named otherwise."""
+
+    income: float = 0.0
+    spending: float = 0.0
+    cash_goal: float = 0.0
+    cash_share: float = DEFAULT_CASH_SHARE      # share of spare money to cash
+    invest_goal: float = 0.0                    # optional, e.g. 3,000 in stocks
+    pots: dict = field(default_factory=lambda: dict(DEFAULT_POTS))
+    spec_cap: float = DEFAULT_POTS["spec"]      # percent of invested
+    configured: bool = False
+
+
+# ── Storage ───────────────────────────────────────────────────────────────────
+
+def _path() -> str:
+    return os.path.join(str(paths.DATA_DIR), PLAN_FILE)
+
+
+def _f(value, default: float = 0.0) -> float:
+    try:
+        v = float(value)
+        return default if v != v else v
+    except (TypeError, ValueError):
+        return default
+
+
+def normalize_pots(pots: dict | None) -> dict:
+    """Three pots in percent, summing to 100. Empty or zero -> the defaults."""
+    raw = {p: max(_f((pots or {}).get(p)), 0.0) for p in POTS}
+    total = sum(raw.values())
+    if total <= 0:
+        return dict(DEFAULT_POTS)
+    return {p: round(raw[p] * 100.0 / total, 1) for p in POTS}
+
+
+def load_settings(path: str | None = None) -> PlanSettings:
+    """Read plan.yaml. Missing or broken file -> defaults with configured=False."""
+    try:
+        with open(path or _path(), encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        if not isinstance(data, dict):
+            return PlanSettings()
+    except FileNotFoundError:
+        return PlanSettings()
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "load_settings", type(e).__name__)
+        return PlanSettings()
+    pots = normalize_pots(data.get("pots"))
+    return PlanSettings(
+        income=max(_f(data.get("income_eur_month")), 0.0),
+        spending=max(_f(data.get("spending_eur_month")), 0.0),
+        cash_goal=max(_f(data.get("cash_goal_eur")), 0.0),
+        cash_share=min(max(_f(data.get("cash_share"), DEFAULT_CASH_SHARE), 0.0), 1.0),
+        invest_goal=max(_f(data.get("invest_goal_eur")), 0.0),
+        pots=pots,
+        spec_cap=max(_f(data.get("spec_cap_pct"), pots["spec"]), pots["spec"]),
+        configured=_f(data.get("income_eur_month")) > 0,
+    )
+
+
+def save_settings(s: PlanSettings, path: str | None = None) -> None:
+    """Write plan.yaml atomically with local-only permissions."""
+    path = path or _path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = {
+        "income_eur_month": s.income, "spending_eur_month": s.spending,
+        "cash_goal_eur": s.cash_goal, "cash_share": s.cash_share,
+        "invest_goal_eur": s.invest_goal, "pots": normalize_pots(s.pots),
+        "spec_cap_pct": max(s.spec_cap, normalize_pots(s.pots)["spec"]),
+    }
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("# Your monthly money plan. Edit with /plan in Telegram or on Home.\n")
+            yaml.safe_dump(data, f, sort_keys=False)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+# ── One-step edits ────────────────────────────────────────────────────────────
+
+# The words a user may type, mapped to a field. Percent fields take 0-100.
+EDIT_KEYS = {
+    "income": "income", "spending": "spending", "spend": "spending",
+    "cash": "cash_goal", "cashgoal": "cash_goal", "goal": "cash_goal",
+    "cashshare": "cash_share", "share": "cash_share",
+    "invest": "invest_goal", "investgoal": "invest_goal", "stocks": "invest_goal",
+    "core": "core", "active": "active", "spec": "spec", "cap": "spec_cap",
+}
+
+
+def apply_edit(s: PlanSettings, key: str, value) -> PlanSettings:
+    """Return the settings with one field changed. Raises ValueError on bad input."""
+    name = EDIT_KEYS.get(str(key).lower().replace("_", "").replace("-", ""))
+    if name is None:
+        raise ValueError("Unknown plan field. Use one of: income, spending, cash, "
+                         "share, invest, core, active, spec, cap.")
+    try:
+        v = float(str(value).replace(",", ".").rstrip("%"))
+    except ValueError:
+        raise ValueError(f"Not a number: {value}") from None
+    if v < 0:
+        raise ValueError("The value cannot be negative.")
+    if name == "cash_share":
+        if v > 100:
+            raise ValueError("The cash share is a percent from 0 to 100.")
+        return replace(s, cash_share=v / 100.0 if v > 1 else v)
+    if name in POTS:
+        if v > 100:
+            raise ValueError("A pot is a percent from 0 to 100.")
+        pots = dict(s.pots)
+        others = [p for p in POTS if p != name]
+        rest = sum(pots[p] for p in others)
+        pots[name] = v
+        for p in others:  # the other two keep their ratio and fill the remainder
+            pots[p] = (100.0 - v) * (pots[p] / rest if rest > 0 else 0.5)
+        pots = normalize_pots(pots)
+        return replace(s, pots=pots, spec_cap=max(s.spec_cap, pots["spec"]))
+    if name == "spec_cap":
+        if v > 100:
+            raise ValueError("The cap is a percent from 0 to 100.")
+        return replace(s, spec_cap=max(v, s.pots["spec"]))
+    out = replace(s, **{name: v})
+    return replace(out, configured=out.income > 0)
+
+
+def defaults_for(income: float) -> PlanSettings:
+    """A full plan from one number (onboarding): every other answer defaulted."""
+    spending = round(income * DEFAULT_SPENDING_SHARE)
+    return PlanSettings(income=income, spending=spending,
+                        cash_goal=spending * DEFAULT_CASH_GOAL_MONTHS,
+                        configured=income > 0)
+
+
+# ── The waterfall (pure) ──────────────────────────────────────────────────────
+
+def _round_down(x: float, step: float = ROUND_EUR) -> float:
+    return math.floor(max(x, 0.0) / step) * step
+
+
+def _months_to(target: float, have: float, per_month: float) -> int | None:
+    if have >= target:
+        return 0
+    if per_month <= 0:
+        return None
+    return math.ceil((target - have) / per_month)
+
+
+def pot_shares(holdings: list[dict] | None) -> dict:
+    """Invested value and share per pot from the holdings (tier field)."""
+    value = {p: 0.0 for p in POTS}
+    for h in holdings or []:
+        tier = str(h.get("tier") or "ALPHA").upper()
+        pot = next((p for p, t in POT_TIER.items() if t == tier), "active")
+        value[pot] += _f(h.get("value_eur"))
+    total = sum(value.values())
+    return {"value": value, "total": total,
+            "share": {p: (value[p] / total * 100.0 if total > 0 else 0.0) for p in POTS}}
+
+
+def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
+              holdings: list[dict] | None) -> dict:
+    """This month's flow. ``plan_eur`` is what the broker's savings plan buys."""
+    spare = max(s.income - s.spending, 0.0)
+    cash = _f(cash_now)
+    cash_open = max(s.cash_goal - cash, 0.0)
+    to_cash = min(spare * s.cash_share, cash_open) if s.cash_goal > 0 else 0.0
+    invest = spare - to_cash
+    shortfall = max(plan_eur - invest, 0.0)
+    free = max(invest - plan_eur, 0.0)
+    pots = pot_shares(holdings)
+    gaps = {p: s.pots[p] - pots["share"][p] for p in POTS}
+    if pots["share"]["spec"] >= s.spec_cap:
+        gaps["spec"] = -1e9  # never send free money into a full speculative pot
+    free_to = max(POTS, key=lambda p: gaps[p]) if free >= MIN_ORDER_EUR else None
+    return {
+        "spare": spare, "to_cash": to_cash, "invest": invest, "plan": plan_eur,
+        "shortfall": shortfall, "free": free, "free_to": free_to,
+        "carry": free if free_to is None else 0.0,
+        "suggested_plan": _round_down(invest * s.pots["core"] / 100.0),
+        "cash": cash, "cash_months": (_months_to(s.cash_goal, cash, to_cash)
+                                      if s.cash_goal > 0 else None),
+        "invested": pots["total"],
+        "invest_months": (_months_to(s.invest_goal, pots["total"], invest)
+                          if s.invest_goal > 0 else None),
+        "pots": pots, "gaps": gaps,
+    }
+
+
+def _month_name(today: date, months: int) -> str:
+    y, m = divmod(today.month - 1 + months, 12)
+    return date(today.year + y, m + 1, 1).strftime("%B %Y")
+
+
+def _eur(v: float) -> str:
+    return f"{v:,.0f} EUR"
+
+
+def card_lines(s: PlanSettings, w: dict, today: date | None = None) -> list[str]:
+    """The "Your plan" card: every line one sentence the user can check."""
+    today = today or date.today()
+    if not s.configured:
+        return ["No plan yet. Tell me your monthly income: /plan income 600 "
+                "(or open Home in the app)."]
+    out = [f"Income {_eur(s.income)} a month; spending budget {_eur(s.spending)}; "
+           f"{_eur(w['spare'])} left to save."]
+    if s.cash_goal > 0:
+        if w["cash"] >= s.cash_goal:
+            out.append(f"Cash goal {_eur(s.cash_goal)} reached; its share now goes "
+                       "to investing.")
+        else:
+            eta = (f", about {_month_name(today, w['cash_months'])}"
+                   if w["cash_months"] else "")
+            out.append(f"{_eur(w['to_cash'])} a month to cash until {_eur(s.cash_goal)} "
+                       f"(now {_eur(w['cash'])}{eta}).")
+    if w["plan"] > 0:
+        line = f"Savings plan buys {_eur(w['plan'])} a month automatically."
+        if abs(w["suggested_plan"] - w["plan"]) >= MIN_ORDER_EUR:
+            line += (f" Your split ({s.pots['core']:.0f}% core) suggests "
+                     f"{_eur(w['suggested_plan'])}.")
+        out.append(line)
+    else:
+        out.append(f"No savings plan yet; your split suggests {_eur(w['suggested_plan'])} "
+                   "a month into core funds.")
+    if w["shortfall"] > 0:
+        out.append(f"The plan is {_eur(w['shortfall'])} more than you have left; "
+                   "it runs partly from cash.")
+    if w["free_to"]:
+        out.append(f"{_eur(w['free'])} free each month for the "
+                   f"{POT_WORD[w['free_to']].lower()} pot (furthest below its target).")
+    elif w["carry"] > 0:
+        out.append(f"{_eur(w['carry'])} free a month; under {_eur(MIN_ORDER_EUR)} it is "
+                   "saved up for next month.")
+    if s.invest_goal > 0:
+        if w["invested"] >= s.invest_goal:
+            out.append(f"Investment goal {_eur(s.invest_goal)} reached.")
+        elif w["invest_months"]:
+            out.append(f"Invested {_eur(w['invested'])} of {_eur(s.invest_goal)}; "
+                       f"about {_month_name(today, w['invest_months'])} at this pace "
+                       "(without market moves).")
+    share = w["pots"]["share"]
+    out.append("Pots now vs target: " + ", ".join(
+        f"{POT_WORD[p]} {share[p]:.0f}% ({s.pots[p]:.0f}%)" for p in POTS)
+        + f"; speculative cap {s.spec_cap:.0f}%.")
+    return out
+
+
+# ── Reading the live state (I/O) ──────────────────────────────────────────────
+
+def current(today: date | None = None) -> tuple[PlanSettings, dict, list[str]]:
+    """Settings, waterfall and card lines from the stored data. Never raises."""
+    s = load_settings()
+    try:
+        from quant.engine.holdings_view import holdings_view
+        from quant.engine.reminders import _plan_amounts
+        from quant.portfolio.account import load_account
+        from quant.portfolio.portfolio import load_portfolio
+
+        df = load_portfolio(paths.DATA_PORTFOLIO)
+        rows = [] if df is None or df.empty else df.to_dict("records")
+        w = waterfall(s, load_account().cash_eur, sum(_plan_amounts(rows).values()),
+                      holdings_view())
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "plan.current", type(e).__name__)
+        w = waterfall(s, 0.0, 0.0, [])
+    return s, w, card_lines(s, w, today)
+
+
+def as_dict(s: PlanSettings) -> dict:
+    return asdict(s)
