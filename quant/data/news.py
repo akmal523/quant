@@ -55,7 +55,8 @@ def _rss(symbol: str, timeout: int = 10) -> bytes:
 
 def _published(value: Any) -> datetime | None:
     try:
-        return parsedate_to_datetime(str(value)).replace(tzinfo=None)
+        # local wall time, so a late-evening UTC headline lands on the right day
+        return parsedate_to_datetime(str(value)).astimezone().replace(tzinfo=None)
     except (TypeError, ValueError, IndexError):
         return None
 
@@ -130,7 +131,10 @@ def ingest(conn: Any, symbols: list[str], fetch: Callable[[str], bytes] = _rss,
                 "SELECT title FROM nlp_evidence WHERE symbol = ?", [sym]).fetchall()}
         except Exception:  # noqa: BLE001
             known = set()
-        fresh += [(sym, it) for it in items if it["title"] not in known]
+        for it in items:
+            if it["title"] not in known:      # also drops repeats within one feed
+                known.add(it["title"])
+                fresh.append((sym, it))
     if not fresh:
         return stats
     if scorer == "default":

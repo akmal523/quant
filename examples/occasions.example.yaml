@@ -1,5 +1,9 @@
-# Copy to <data folder>/occasions.yaml. Optional: set QUANT_CALENDAR_ICS_URL in
-# .env.local to let a calendar event with the "match" text override the date.
+# Copy to <data folder>/occasions.yaml, or let the tool write it for you:
+#   Telegram: /gift add "Aunt Barno" 16.03 20 | /gift pot 35 | /calendar LINK | /gift import
+#   Settings page: "Birthdays & calendar" (link field and an editable table)
+#   Terminal: quant calendar --set | --import | --off
+# The calendar link (QUANT_CALENDAR_ICS_URL in .env.local) lets an event whose
+# title contains "match" override the date.
 gift_pot_eur_month: 35
 remind_days_before: 7
 occasions:

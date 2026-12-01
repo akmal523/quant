@@ -1035,6 +1035,59 @@ def _run_cli(command: str) -> bool:
     return ok
 
 
+def _settings_calendar() -> None:
+    """v10.10.0: calendar link and birthday/gift list, no file editing."""
+    from quant.engine import occasions as _occ
+
+    st.subheader("Birthdays & calendar")
+    status = _occ.calendar_status()
+    if not status["connected"]:
+        st.write("Calendar: not connected.")
+    elif status["error"]:
+        st.write(f"Calendar: connected, but {status['error'][0].lower()}{status['error'][1:]}")
+    else:
+        matched = ", ".join(status["matched"]) or "none yet"
+        st.write(f"Calendar: connected, {status['events']} events. Matched: {matched}.")
+    with st.expander("Calendar link"):
+        st.caption("Google Calendar, Settings, your calendar, Integrate calendar, copy "
+                   "\"Secret address in iCal format\". It is stored on this computer only.")
+        link = st.text_input("iCal link", type="password", key="s_cal_link")
+        k1, k2 = st.columns(2)
+        if k1.button("Save link", width="stretch", disabled=not link):
+            try:
+                _occ.set_calendar_url(link)
+                st.success("Saved.")
+            except ValueError as e:
+                st.error(str(e))
+        if k2.button("Remove link", width="stretch", disabled=not status["connected"]):
+            _occ.clear_calendar_url()
+            st.success("Calendar disconnected.")
+    cfg = _occ.load_config()
+    rows = [{"name": o.get("name", ""),
+             "date": "easter" if o.get("easter") else _fmt_dm(o.get("date")),
+             "budget_eur": o.get("budget_eur"), "match": o.get("match", "")}
+            for o in cfg.get("occasions", [])]
+    edited = st.data_editor(rows, num_rows="dynamic", key="s_occ_table",
+                            column_config={"date": "date (DD.MM or easter)"})
+    pot = st.number_input("Gift pot per month (EUR)", min_value=0.0, step=5.0,
+                          value=float(cfg.get("gift_pot_eur_month") or 0), key="s_pot")
+    if st.button("Save birthdays"):
+        try:
+            _occ.replace_occasions([dict(r) for r in edited])
+            _occ.set_gift_pot(pot)
+            st.success("Saved.")
+        except ValueError as e:
+            st.error(str(e))
+
+
+def _fmt_dm(raw) -> str:
+    """Stored 'MM-DD' (or a date) as the DD.MM the table shows."""
+    parts = str(raw).strip().split("-")
+    if len(parts) < 2 or not (parts[-1].isdigit() and parts[-2].isdigit()):
+        return ""
+    return f"{int(parts[-1]):02d}.{int(parts[-2]):02d}"
+
+
 def page_settings() -> None:
     """Settings: the few controls that are not on the other pages."""
     st.title(C.PAGE_SETTINGS)
@@ -1083,6 +1136,8 @@ def page_settings() -> None:
         if b2.button("Stop the bot", width="stretch",
                      disabled=not _sched.is_bot_installed()):
             st.write(_sched.uninstall_bot())
+
+    _settings_calendar()
 
     st.subheader("Actions")
     c1, c2, c3 = st.columns(3)

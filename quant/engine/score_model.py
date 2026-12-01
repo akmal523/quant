@@ -68,11 +68,14 @@ def technical_score(closes: list[float]) -> float | None:
 
 
 def _debt_to_equity(raw: Any) -> float | None:
-    """Yahoo reports debt/equity in percent (150 = 1.5x); normalize to a ratio."""
+    """Yahoo reports debt/equity in percent (150 = 1.5x); normalize to a ratio.
+
+    Always percent: Yahoo is the only writer of the ``fundamentals`` store. The
+    old "a value <= 10 is already a ratio" guess read a nearly debt-free 5%
+    (0.05x) as 5x and gave it the worst balance-sheet points.
+    """
     de = _num(raw)
-    if de is None:
-        return None
-    return de / 100.0 if de > 10.0 else de
+    return None if de is None else de / 100.0
 
 
 def interest_cover(ebit: Any, interest_expense: Any) -> float | None:
@@ -99,7 +102,9 @@ def fundamental_score(f: dict | None) -> float | None:
     if roe is not None:
         parts.append((25 if roe >= 0.20 else 15 if roe >= 0.10 else 5 if roe > 0 else 0, 25))
     if de is not None:
-        parts.append((20 if de <= 0.5 else 12 if de <= 1.0 else 5 if de <= 2.0 else 0, 20))
+        # Negative debt/equity means negative equity: the weakest balance sheet.
+        parts.append((0 if de < 0 else 20 if de <= 0.5 else 12 if de <= 1.0
+                      else 5 if de <= 2.0 else 0, 20))
     if icr is not None:
         parts.append((15 if icr >= 8 else 8 if icr >= 3 else 0, 15))
     if len(parts) < 3:

@@ -352,6 +352,25 @@ def test_news_ingest_scores_short_headlines_and_skips_known_titles():
     assert rows == [("Profit warning issued", -0.7), ("Short upbeat line", 0.8)]
 
 
+def test_news_ingest_counts_a_headline_repeated_in_one_feed_once():
+    """A feed listing the same title twice stored it twice, so one story
+    counted as two of the three headlines the sentiment score needs."""
+    from quant.data import news
+    from quant.data.database import write_connection
+
+    dup = _RSS.replace(b"</channel>", b"<item><title>Profit  warning issued</title>"
+                       b"<pubDate>Thu, 22 Oct 2026 11:00:00 +0000</pubDate></item></channel>")
+    with write_connection() as conn:
+        conn.execute("DELETE FROM nlp_evidence WHERE symbol IN ('NWS', 'NWT')")
+        stats = news.ingest(conn, ["NWS", "NWT"], fetch=lambda _s: dup,
+                            scorer=_FakeScorer(), today=date(2026, 10, 24))
+        n = conn.execute("SELECT symbol, COUNT(*) FROM nlp_evidence WHERE symbol IN "
+                         "('NWS', 'NWT') GROUP BY symbol ORDER BY symbol").fetchall()
+        conn.execute("DELETE FROM nlp_evidence WHERE symbol IN ('NWS', 'NWT')")
+    assert stats == {"symbols": 2, "new": 4, "scored": 4}   # per symbol, not global
+    assert n == [("NWS", 2), ("NWT", 2)]
+
+
 def test_news_without_a_model_is_stored_unscored():
     from quant.data import news
     from quant.data.database import write_connection

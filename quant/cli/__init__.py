@@ -426,6 +426,42 @@ def _cmd_notify_setup(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_calendar(args: argparse.Namespace) -> int:
+    """v10.10.0: connect the calendar link and import birthdays; the link is never shown."""
+    from quant.engine import occasions
+
+    try:
+        if getattr(args, "off", False):
+            occasions.clear_calendar_url()
+            print("calendar disconnected")
+            return 0
+        if getattr(args, "set", False):
+            import getpass
+
+            occasions.set_calendar_url(getpass.getpass("iCal link (hidden): "))
+            print("saved")
+            return 0
+        if getattr(args, "import_", False):
+            added = occasions.import_from_calendar()
+            print("added: " + ", ".join(added) if added else "nothing new to add")
+            return 0
+    except ValueError as e:
+        print(str(e))
+        return 2
+    st = occasions.calendar_status()
+    if not st["connected"]:
+        print("calendar: not connected (quant calendar --set)")
+        return 0
+    if st["error"]:
+        print(f"calendar: connected, {st['error']}")
+        return 0
+    print(f"calendar: connected, {st['events']} events")
+    print("matched: " + (", ".join(st["matched"]) or "none"))
+    if st["unmatched_birthday_like"]:
+        print("not in your list: " + ", ".join(st["unmatched_birthday_like"]))
+    return 0
+
+
 def _cmd_bot(args: argparse.Namespace) -> int:
     """The Telegram bot (v10.9.0): update holdings and mark actions done by chat."""
     from quant.engine import scheduler
@@ -522,6 +558,12 @@ def build_parser() -> argparse.ArgumentParser:
     bot.add_argument("--restart", action="store_true",
                      help="restart the background service (runs the current code)")
     bot.add_argument("--status", action="store_true", help="report the background service")
+
+    cal = sub.add_parser("calendar", help=hidden)
+    cal.add_argument("--set", action="store_true", help="save the iCal link (asked hidden)")
+    cal.add_argument("--off", action="store_true", help="disconnect the calendar")
+    cal.add_argument("--import", dest="import_", action="store_true",
+                     help="add yearly calendar events to your birthday list")
 
     # argparse lists every subparser in --help; keep only the six user commands
     # (hidden subparsers remain dispatachable, used by the scheduler and tests).
@@ -622,6 +664,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "schedule": _cmd_schedule,
         "notify-setup": _cmd_notify_setup,
         "bot": _cmd_bot,
+        "calendar": _cmd_calendar,
         "daily": _cmd_daily,
     }
     try:

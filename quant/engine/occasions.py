@@ -250,3 +250,244 @@ def dates_reply(today: date | None = None, days: int = 60) -> str:
         except (TypeError, ValueError):
             pass
     return "\n".join(lines)
+
+
+# ── Setup helpers (v10.10.0): calendar link and occasion list without hand edits ──
+
+def _env_path() -> str:
+    return os.path.normpath(os.path.join(str(paths.DATA_DIR), "..", ".env.local"))
+
+
+def _occasions_path() -> str:
+    return os.path.join(str(paths.DATA_DIR), "occasions.yaml")
+
+
+def _atomic_write(path: str, text: str, mode: int | None = None) -> None:
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    if mode is not None:
+        os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def validate_calendar_url(url: str) -> str:
+    """The cleaned link, or ValueError with a friendly message."""
+    from urllib.parse import urlparse
+
+    url = str(url or "").strip().strip("'\"")
+    try:
+        p = urlparse(url)
+    except ValueError:
+        p = urlparse("")
+    host = (p.hostname or "").lower()
+    ok = p.scheme == "https" and (host == "calendar.google.com"
+                                  or p.path.lower().endswith(".ics"))
+    if not ok:
+        raise ValueError(
+            "That does not look like a calendar link. Use the secret iCal address "
+            "(https://calendar.google.com/... or any https link ending in .ics).")
+    return url
+
+
+def _write_env_key(value: str | None) -> None:
+    path = _env_path()
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    kept = [ln for ln in lines if ln.strip().partition("=")[0].strip() != ENV_KEY]
+    if value:
+        kept.append(f"{ENV_KEY}={value}")
+    _atomic_write(path, "\n".join(kept) + ("\n" if kept else ""), 0o600)
+    try:
+        os.remove(os.path.join(str(paths.OUTPUTS_DIR), CACHE_NAME))
+    except OSError:
+        pass
+
+
+def set_calendar_url(url: str) -> None:
+    _write_env_key(validate_calendar_url(url))
+
+
+def clear_calendar_url() -> None:
+    _write_env_key(None)
+
+
+def _yearly_events(text: str | None) -> list[dict]:
+    return [e for e in parse_ics(text or "") if e["yearly"]]
+
+
+def _is_matched(summary: str, occasions: list[dict]) -> bool:
+    s = summary.lower()
+    for o in occasions:
+        m = str(o.get("match") or "").strip().lower()
+        if m and m in s:
+            return True
+    return False
+
+
+def calendar_status() -> dict:
+    """{connected, events, matched, unmatched_birthday_like, error}. Never has the URL."""
+    out = {"connected": False, "events": 0, "matched": [],
+           "unmatched_birthday_like": [], "error": None}
+    try:
+        if not _ics_url():
+            return out
+        out["connected"] = True
+        text = _ics_text()
+        if not text:
+            out["error"] = "Could not read the calendar."
+            return out
+        events = parse_ics(text)
+        out["events"] = len(events)
+        occs = load_config().get("occasions") or []
+        for o in occs:
+            m = str(o.get("match") or "").strip().lower()
+            if m and any(m in e["summary"].lower() for e in events):
+                out["matched"].append(str(o.get("name") or m))
+        seen: list[str] = []
+        for e in _yearly_events(text):
+            if not _is_matched(e["summary"], occs) and e["summary"] not in seen:
+                seen.append(e["summary"])
+        out["unmatched_birthday_like"] = seen[:15]
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "calendar_status", type(e).__name__)
+        out["error"] = "Could not read the calendar."
+    return out
+
+
+def _parse_date(text: str) -> dict:
+    """'DD.MM', 'DD.MM.' or 'easter' -> occasion date fields; ValueError if invalid."""
+    t = str(text or "").strip().lower()
+    if t == "easter":
+        return {"easter": True}
+    parts = [p for p in t.rstrip(".").split(".") if p != ""]
+    try:
+        if len(parts) != 2:
+            raise ValueError
+        day, month = int(parts[0]), int(parts[1])
+        date(2024, month, day)   # leap year: 29.02 is allowed
+    except ValueError:
+        raise ValueError(f"Not a date: {text}. Write it as DD.MM, for example 16.03.") from None
+    return {"date": f"{month:02d}-{day:02d}"}
+
+
+def _save_config(cfg: dict) -> None:
+    import yaml
+
+    _atomic_write(_occasions_path(), yaml.safe_dump(
+        cfg, sort_keys=False, allow_unicode=True, default_flow_style=False))
+
+
+def _load_for_edit() -> dict:
+    cfg = load_config()
+    cfg["occasions"] = list(cfg.get("occasions") or [])
+    return cfg
+
+
+def _clean_budget(b) -> float | None:
+    if b is None or b == "":
+        return None
+    try:
+        v = float(str(b).replace(",", "."))
+    except ValueError:
+        raise ValueError(f"Not a number: {b}") from None
+    if v < 0:
+        raise ValueError("The budget cannot be negative.")
+    return int(v) if v == int(v) else v
+
+
+def add_occasion(name: str, when: str, budget_eur=None, match: str | None = None) -> None:
+    name = str(name or "").strip()
+    if not name:
+        raise ValueError("Give the occasion a name.")
+    fields = _parse_date(when)
+    budget = _clean_budget(budget_eur)
+    cfg = _load_for_edit()
+    cfg["occasions"] = [o for o in cfg["occasions"]
+                        if str(o.get("name") or "").lower() != name.lower()]
+    occ: dict = {"name": name, "match": (match or name).strip(), **fields}
+    if budget is not None:
+        occ["budget_eur"] = budget
+    cfg["occasions"].append(occ)
+    _save_config(cfg)
+
+
+def remove_occasion(name: str) -> bool:
+    cfg = _load_for_edit()
+    keep = [o for o in cfg["occasions"]
+            if str(o.get("name") or "").strip().lower() != str(name).strip().lower()]
+    if len(keep) == len(cfg["occasions"]):
+        return False
+    cfg["occasions"] = keep
+    _save_config(cfg)
+    return True
+
+
+def set_gift_pot(eur) -> None:
+    v = _clean_budget(eur)
+    cfg = _load_for_edit()
+    cfg["gift_pot_eur_month"] = v if v is not None else 0
+    _save_config(cfg)
+
+
+def set_remind_days(n) -> None:
+    try:
+        days = int(n)
+    except (TypeError, ValueError):
+        raise ValueError(f"Not a number: {n}") from None
+    if not 0 <= days <= 365:
+        raise ValueError("Remind days must be between 0 and 365.")
+    cfg = _load_for_edit()
+    cfg["remind_days_before"] = days
+    _save_config(cfg)
+
+
+def replace_occasions(rows: list[dict]) -> None:
+    """Save an edited table of {name, date 'DD.MM'|'easter', budget_eur, match}."""
+    cfg = _load_for_edit()
+    new = []
+    for r in rows:
+        name = str(r.get("name") or "").strip()
+        if not name:
+            continue
+        occ = {"name": name, "match": str(r.get("match") or name).strip(),
+               **_parse_date(str(r.get("date") or ""))}
+        b = _clean_budget(r.get("budget_eur"))
+        if b is not None:
+            occ["budget_eur"] = b
+        new.append(occ)
+    cfg["occasions"] = new
+    _save_config(cfg)
+
+
+def import_from_calendar(default_budget=None) -> list[str]:
+    """Add every yearly all-day calendar event not yet matched; returns the names."""
+    text = _ics_text()
+    if not text:
+        raise ValueError("No calendar connected, or it could not be read.")
+    budget = _clean_budget(default_budget)
+    cfg = _load_for_edit()
+    occs = cfg["occasions"]
+    added: list[str] = []
+    for e in _yearly_events(text):
+        s = e["summary"]
+        if _is_matched(s, occs) or any(
+                str(o.get("name") or "").lower() == s.lower() for o in occs):
+            continue
+        occ = {"name": s, "match": s, "date": f"{e['date'].month:02d}-{e['date'].day:02d}"}
+        if budget is not None:
+            occ["budget_eur"] = budget
+        occs.append(occ)
+        added.append(s)
+    if added:
+        _save_config(cfg)
+    return added
+
+
+def year_reply(today: date | None = None) -> str:
+    """The /gift reply: the whole year."""
+    return dates_reply(today, 365)

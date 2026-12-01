@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -67,6 +68,8 @@ COMMANDS = [
     ("cancel", "Drop the pending change"),
     ("history", "Latest trades and done actions"),
     ("dates", "Birthdays and gifts, next 60 days"),
+    ("gift", "add NAME DD.MM [EUR] | remove NAME | pot EUR | import | (year)"),
+    ("calendar", "Connect your calendar: /calendar LINK | off"),
     ("commands", "All commands with examples"),
 ]
 
@@ -84,6 +87,13 @@ HELP = (
     "/done N - mark item N of the last /todo done\n"
     "/history - latest trades and done actions\n"
     "/dates - birthdays and gifts in the next 60 days, gift pot\n"
+    "/gift - birthdays and gifts for the whole year\n"
+    "/gift add NAME DD.MM [BUDGET] - add one, e.g. /gift add \"Aunt Barno\" 16.03 20\n"
+    "/gift remove NAME | /gift pot EUR | /gift import [BUDGET] (from your calendar)\n"
+    "/calendar - calendar status and how to connect it\n"
+    "/calendar LINK - save your secret iCal link (your message is deleted)\n"
+    "/calendar off - disconnect it\n"
+    "/gift and /calendar changes apply at once, no /confirm (not portfolio changes)\n"
     "/commands - this list\n"
     "Decimals may use a comma: 12,5\n"
     "Examples: /buy EUNL.DE 100 | /sell AMZN all | /set AMZN 180 30 150"
@@ -335,6 +345,7 @@ class Session:
         todo = state.get("todo")
         self.pending: dict | None = pending if isinstance(pending, dict) else None
         self.todo: list[dict] = todo if isinstance(todo, list) else []
+        self.drop_message = False   # v10.10.0: set when the message holds a secret
 
 
 def _propose(session: Session, rows: list[dict]) -> str:
@@ -474,6 +485,91 @@ def _cmd_history() -> str:
     return "\n".join(lines)
 
 
+CAL_HOWTO = (
+    "To connect: 1) open Google Calendar on a computer, 2) click the gear, Settings, "
+    "3) pick your calendar, then Integrate calendar, 4) copy \"Secret address in iCal "
+    "format\" and send \"/calendar <link>\" here.")
+
+
+def _cmd_calendar(text: str, session: Session) -> str:
+    from quant.engine import occasions as O
+
+    rest = text.strip().split(None, 1)
+    arg = rest[1].strip() if len(rest) > 1 else ""
+    if arg.lower() == "off":
+        O.clear_calendar_url()
+        return "Calendar disconnected."
+    if arg:
+        O.set_calendar_url(arg)       # ValueError text never contains the link
+        session.drop_message = True
+        return "Saved. I deleted your message so the link is not left in the chat."
+    st = O.calendar_status()
+    if not st["connected"]:
+        return "No calendar connected.\n" + CAL_HOWTO
+    if st["error"]:
+        return st["error"] + " Check the link, or send /calendar off."
+    lines = [f"Calendar connected: {st['events']} events."]
+    if st["matched"]:
+        lines.append("Matched: " + ", ".join(st["matched"]))
+    if st["unmatched_birthday_like"]:
+        lines.append("Not in your list yet: " + ", ".join(st["unmatched_birthday_like"])
+                     + "\nSend /gift import to add them.")
+    return "\n".join(lines)
+
+
+def _looks_like_date(tok: str) -> bool:
+    return tok.lower() == "easter" or re.fullmatch(r"\d{1,2}\.\d{1,2}\.?", tok) is not None
+
+
+def _split_gift_args(rest: str) -> tuple[str, list[str]]:
+    """(name, trailing tokens): a quoted name, else all but the trailing tokens."""
+    rest = rest.strip()
+    if rest[:1] in ('"', "\u201c"):
+        end = max(rest.find('"', 1), rest.find("\u201d", 1))
+        if end > 0:
+            return rest[1:end].strip(), rest[end + 1:].split()
+    return rest, []
+
+
+def _cmd_gift(text: str) -> str:
+    from quant.engine import occasions as O
+
+    parts = text.strip().split(None, 2)
+    sub = parts[1].lower() if len(parts) > 1 else ""
+    rest = parts[2] if len(parts) > 2 else ""
+    if not sub:
+        return O.year_reply()
+    if sub == "pot":
+        if not rest.strip():
+            raise ValueError(USAGE.format(usage="/gift pot EUR"))
+        O.set_gift_pot(_num(rest))
+        return f"Gift pot set to {_num(rest):g} EUR/month."
+    if sub == "import":
+        added = O.import_from_calendar(_num(rest) if rest.strip() else None)
+        return ("Added: " + ", ".join(added)) if added else "Nothing new to add."
+    if sub == "remove":
+        name, _extra = _split_gift_args(rest)
+        if not name:
+            raise ValueError(USAGE.format(usage="/gift remove NAME"))
+        return f"Removed {name}." if O.remove_occasion(name) else f"No occasion named {name}."
+    if sub == "add":
+        usage = USAGE.format(
+            usage='/gift add NAME DD.MM [BUDGET], e.g. /gift add "Aunt Barno" 16.03 20')
+        name, tail = _split_gift_args(rest)
+        if not tail:
+            toks = rest.split()
+            i = len(toks) - 1
+            if i >= 2 and _looks_like_date(toks[i - 1]):
+                i -= 1
+            name, tail = " ".join(toks[:i]), toks[i:]
+        if not name or not tail:
+            raise ValueError(usage)
+        when, others = tail[0], tail[1:]
+        O.add_occasion(name, when, _num(others[0]) if others else None)
+        return f"Added {name}."
+    raise ValueError(USAGE.format(usage="/gift [add|remove|pot|import]"))
+
+
 def handle(text: str, session: Session) -> str:
     """The reply to one message. Never raises."""
     parts = str(text or "").strip().split()
@@ -501,6 +597,10 @@ def handle(text: str, session: Session) -> str:
             return _cmd_done(session, args)
         if cmd == "/history":
             return _cmd_history()
+        if cmd == "/calendar":
+            return _cmd_calendar(text, session)
+        if cmd == "/gift":
+            return _cmd_gift(text)
         if cmd == "/dates":
             from quant.engine.occasions import dates_reply
 
@@ -551,6 +651,10 @@ def poll_once(cfg: dict, session: Session, offset: int,
             text, session)
         _write_state(offset, session)   # the pending change / last /todo
         api(token, "sendMessage", {"chat_id": chat_id, "text": reply}, 10)
+        if session.drop_message:    # the message held a secret link
+            session.drop_message = False
+            api(token, "deleteMessage", {"chat_id": chat_id,
+                                         "message_id": message.get("message_id")}, 10)
     return offset
 
 

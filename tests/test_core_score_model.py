@@ -75,7 +75,8 @@ def test_technical_score_returns_one_decimal():
 # ── fundamentals ──────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("raw, expected", [
-    (None, None), ("x", None), (0.3, 0.3), (10.0, 10.0), (10.5, 0.105), (150.0, 1.5)])
+    (None, None), ("x", None), (5.0, 0.05), (10.0, 0.1), (10.5, 0.105), (150.0, 1.5),
+    (-40.0, -0.4)])
 def test_debt_to_equity_normalises_percent(raw, expected):
     got = M._debt_to_equity(raw)
     assert got is None if expected is None else got == pytest.approx(expected)
@@ -93,7 +94,7 @@ def _with(points_max, extra_points, extra_max):
 
 
 # Base parts with full points so the probed input's points show in the score.
-BASE_PE = {"roe": 0.25, "debt_to_equity": 0.3}                 # 25/25 + 20/20
+BASE_PE = {"roe": 0.25, "debt_to_equity": 30.0}                # 25/25 + 20/20
 
 
 @pytest.mark.parametrize("pe, points", [
@@ -112,13 +113,16 @@ def test_fundamental_peg_points(peg, points):
 @pytest.mark.parametrize("roe, points", [
     (0.25, 25), (0.20, 25), (0.15, 15), (0.10, 15), (0.05, 5), (0.0, 0), (-0.1, 0)])
 def test_fundamental_roe_points(roe, points):
-    f = {"pe": 10.0, "debt_to_equity": 0.3, "roe": roe}        # 25/25 + 20/20
+    f = {"pe": 10.0, "debt_to_equity": 30.0, "roe": roe}       # 25/25 + 20/20
     assert M.fundamental_score(f) == _with(45, points, 25)
 
 
 @pytest.mark.parametrize("de, points", [
-    (0.3, 20), (0.5, 20), (50.4, 12), (0.8, 12), (1.0, 12), (1.5, 5), (2.0, 5),
-    (2.5, 0), (10.0, 0)])
+    (30.0, 20), (50.0, 20), (50.4, 12), (80.0, 12), (100.0, 12), (150.0, 5),
+    (200.0, 5), (250.0, 0), (1000.0, 0),
+    # Yahoo percent: 5 = 0.05x, nearly debt-free (was read as 5x -> 0 points);
+    # negative = negative equity (was the best bucket).
+    (5.0, 20), (0.0, 20), (-50.0, 0), (-0.1, 0)])
 def test_fundamental_debt_points(de, points):
     f = {"pe": 10.0, "roe": 0.25, "debt_to_equity": de}       # 25/25 + 25/25
     assert M.fundamental_score(f) == _with(50, points, 20)

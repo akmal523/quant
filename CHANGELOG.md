@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.10.0] - 2026-12-01
+
+"Set it up from the chat." Anyone can connect their own calendar and keep a
+birthday and gift list from Telegram, from Settings or from the terminal.
+This release also includes the fixes from an audit of the scoring math.
+
+### Added
+
+- **`/calendar`** shows whether a calendar is connected, how many events
+  were found, which ones are matched, and which birthdays are not in the
+  list yet. **`/calendar LINK`** saves an iCal link (Google, Outlook, Apple,
+  Nextcloud) and **deletes your message** so the secret does not stay in the
+  chat. **`/calendar off`** removes it.
+- **`/gift`** shows the year with budgets and the gift pot. Also new:
+  `/gift add NAME DD.MM [BUDGET]` (quoted multi-word names work),
+  `/gift remove NAME`, `/gift pot EUR`, and `/gift import [BUDGET]`, which
+  adds every yearly calendar event. These apply at once, with no `/confirm`.
+- **Settings → Birthdays & calendar**: a hidden link field with
+  **Save link** and **Remove link**, a status line, an editable occasions
+  table and the gift pot.
+- **`quant calendar`** (status), `--set` (asks for the link without echoing
+  it), `--off` and `--import`.
+- **README**: a new section, "Savings plan, birthdays and your calendar".
+
+### Fixed
+
+- **Debt/equity scoring**: Yahoo reports it in percent. Values of 10 or less
+  were read as ratios, so a nearly debt-free company (5% = 0.05x) got the
+  same 0 points as heavy debt. It is now always divided by 100. Negative
+  debt/equity (negative equity) now scores 0 instead of the best bucket.
+- **News**: a headline that appears twice in one feed is stored once, so one
+  story can no longer fill two of the three headlines sentiment needs.
+  Headline times are converted to local time before the zone is dropped.
+- **Digest news** is chosen by when it was published, not when it was
+  fetched, so an old story fetched today no longer shows as news.
+
 ## [10.9.2] - 2026-12-01
 
 "Tell me what happens anyway." The bot said "Nothing to do" on the day before

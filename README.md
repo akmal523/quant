@@ -72,6 +72,13 @@ in Settings is answered.
 | `/confirm`, `/cancel` | save or drop the pending change |
 | `/todo`, `/done N` | the ONE list, numbered; mark item N done |
 | `/history` | the latest trades and done actions |
+| `/dates` | birthdays and holidays in the next 60 days, with budgets |
+| `/gift` | the whole year of occasions and the monthly gift pot |
+| `/gift add NAME DD.MM [BUDGET]` | add an occasion (`/gift add "Aunt Barno" 29.12 20`) |
+| `/gift remove NAME`, `/gift pot EUR` | remove one; set the monthly gift pot |
+| `/gift import [BUDGET]` | add every yearly all-day event from your calendar |
+| `/calendar` | calendar status: connected, events found, which are matched |
+| `/calendar LINK`, `/calendar off` | connect your calendar (the bot deletes your message so the link does not stay in the chat); disconnect |
 | `/commands`, `/help` | the list with examples |
 
 A change is shown as the same review as **Update holdings** and is written only
@@ -84,6 +91,45 @@ Decimals may use a comma (`12,5`).
 answer says when you sent it. A pending change (sent `/buy`, not yet
 `/confirm`) survives a restart. Messages older than 24 hours are dropped by
 Telegram; for an always-on bot, run the app on a machine that stays on.
+
+## Savings plan, birthdays and your calendar
+
+**Savings plan.** Set the plan day in **Settings** and the monthly amount per
+holding in the **Plan_EUR_month** column of **Update holdings**. The broker runs
+the plan by itself, so it is never a to-do: the digest and `/todo` say the day
+before (and on the day) "savings plan buys 200 EUR … automatically - nothing to
+do". If no buy is recorded after the date, they tell you which `/buy` to send.
+
+**Birthdays and gifts.** Keep a list of occasions (name, date, budget) and a
+monthly gift pot; Easter is computed every year. The morning digest shows
+"Coming up" a week ahead (`remind_days_before`), and `/dates` / `/gift` list
+them. Edit the list in any of three ways:
+
+- Telegram: `/gift add`, `/gift remove`, `/gift pot`, `/gift import`;
+- **Settings → Birthdays & calendar**: an editable table and the gift pot;
+- by hand: `occasions.yaml` in the data folder (see
+  [`examples/occasions.example.yaml`](examples/occasions.example.yaml)).
+
+**Connect your calendar (optional).** Any calendar that gives an iCal (`.ics`)
+link works: Google, Outlook, Apple, Nextcloud. For Google Calendar:
+
+1. Open Google Calendar in a browser → the gear icon → **Settings**.
+2. Under *Settings for my calendars*, click your calendar.
+3. In **Integrate calendar**, copy **Secret address in iCal format**.
+4. Give it to Quant-AI in one of these ways:
+   - Telegram: send `/calendar <link>`. The bot saves it and deletes your
+     message.
+   - **Settings → Birthdays & calendar**: paste it into the hidden field and
+     click **Save link**.
+   - Terminal: `quant calendar --set`. It asks for the link without echoing it.
+
+The link is stored only in `.env.local` next to your data folder (mode 600),
+as `QUANT_CALENDAR_ICS_URL`. It is never logged or shown. The calendar is read
+at most once a day. An event whose title contains an occasion's `match` text
+sets that occasion's date, and `/calendar` lists birthdays that are not in your
+list yet. Treat the link like a password: anyone who has it can read your
+calendar. If it leaks, reset it in the same Google settings page. Remove it with
+`/calendar off`, **Remove link**, or `quant calendar --off`.
 
 ## Where your data lives
 
@@ -99,7 +145,7 @@ The app needs no terminal. For scripting, the same commands are available as
 
     .venv/bin/python -m quant.cli <command>      # Windows: .venv\Scripts\python -m quant.cli <command>
 
-(or plain `quant <command>` inside an activated environment). Commands: `dash`,
+(or plain `quant <command>` inside an activated environment). Commands: `dash`, `calendar` (status; `--set`, `--off`, `--import`),
 `refresh`, `daily`, `upgrade`, `backup`, `doctor`; `schedule` installs the daily
 timer (`schedule --off` removes it, `schedule --status` reports it).
 

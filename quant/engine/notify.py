@@ -242,7 +242,9 @@ def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
         try:
             for sym, title, score in conn.execute(
                     "SELECT symbol, title, score FROM nlp_evidence WHERE symbol IN "
-                    f"({marks}) AND score IS NOT NULL AND retrieved_at >= ? "
+                    f"({marks}) AND score IS NOT NULL "
+                    # published, not fetched: an old story fetched today is not news
+                    "AND COALESCE(published_at, retrieved_at) >= ? "
                     "ORDER BY abs(score) DESC LIMIT ?",
                     [*held, datetime.combine(today, datetime.min.time())
                      - timedelta(days=2), MAX_NEWS]).fetchall():
