@@ -74,7 +74,7 @@ in Settings is answered.
 | `/history` | the latest trades and done actions |
 | `/dates` | birthdays and holidays in the next 60 days, with budgets |
 | `/gift` | the whole year of occasions and the monthly gift pot |
-| `/gift add NAME DD.MM [BUDGET]` | add an occasion (`/gift add "Aunt Barno" 29.12 20`) |
+| `/gift add NAME DD.MM [BUDGET]` | add an occasion (`/gift add "Aunt Clara" 29.12 20`) |
 | `/gift remove NAME`, `/gift pot EUR` | remove one; set the monthly gift pot |
 | `/gift import [BUDGET]` | add every yearly all-day event from your calendar |
 | `/calendar` | calendar status: connected, events found, which are matched |

@@ -88,7 +88,7 @@ HELP = (
     "/history - latest trades and done actions\n"
     "/dates - birthdays and gifts in the next 60 days, gift pot\n"
     "/gift - birthdays and gifts for the whole year\n"
-    "/gift add NAME DD.MM [BUDGET] - add one, e.g. /gift add \"Aunt Barno\" 16.03 20\n"
+    "/gift add NAME DD.MM [BUDGET] - add one, e.g. /gift add \"Aunt Clara\" 16.03 20\n"
     "/gift remove NAME | /gift pot EUR | /gift import [BUDGET] (from your calendar)\n"
     "/calendar - calendar status and how to connect it\n"
     "/calendar LINK - save your secret iCal link (your message is deleted)\n"
@@ -554,7 +554,7 @@ def _cmd_gift(text: str) -> str:
         return f"Removed {name}." if O.remove_occasion(name) else f"No occasion named {name}."
     if sub == "add":
         usage = USAGE.format(
-            usage='/gift add NAME DD.MM [BUDGET], e.g. /gift add "Aunt Barno" 16.03 20')
+            usage='/gift add NAME DD.MM [BUDGET], e.g. /gift add "Aunt Clara" 16.03 20')
         name, tail = _split_gift_args(rest)
         if not tail:
             toks = rest.split()

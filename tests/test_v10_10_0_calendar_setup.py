@@ -68,17 +68,17 @@ def test_status_has_no_url_and_lists_unmatched(env):
 
 
 def test_add_remove_pot_import(env):
-    O.add_occasion("Aunt Barno", "16.03.", budget_eur="12,5")
+    O.add_occasion("Aunt Clara", "16.03.", budget_eur="12,5")
     O.add_occasion("Easter", "easter")
     O.set_gift_pot(35)
     O.set_remind_days(5)
     cfg = O.load_config()
     assert cfg["gift_pot_eur_month"] == 35 and cfg["remind_days_before"] == 5
-    barno = cfg["occasions"][0]
-    assert barno["date"] == "03-16" and barno["match"] == "Aunt Barno"
-    assert barno["budget_eur"] == 12.5
+    clara = cfg["occasions"][0]
+    assert clara["date"] == "03-16" and clara["match"] == "Aunt Clara"
+    assert clara["budget_eur"] == 12.5
     assert cfg["occasions"][1]["easter"] is True
-    assert O.remove_occasion("aunt barno") is True
+    assert O.remove_occasion("aunt clara") is True
     assert O.remove_occasion("nobody") is False
     O.set_calendar_url(URL)
     assert O.import_from_calendar(10) == ["Anna Smith", "Bob Jones"]
@@ -132,17 +132,17 @@ def test_telegram_bad_link_and_off_and_status(env):
 
 def test_telegram_gift_commands(env):
     s = B.Session()
-    assert B.handle('/gift add "Aunt Barno" 16.03 20', s) == "Added Aunt Barno."
+    assert B.handle('/gift add "Aunt Clara" 16.03 20', s) == "Added Aunt Clara."
     assert B.handle("/gift add Uncle Tom 02.09", s) == "Added Uncle Tom."
     assert B.handle("/gift add Cousin Li 05.05 12,5", s) == "Added Cousin Li."
     occs = {o["name"]: o for o in O.load_config()["occasions"]}
-    assert occs["Aunt Barno"]["budget_eur"] == 20 and occs["Aunt Barno"]["date"] == "03-16"
+    assert occs["Aunt Clara"]["budget_eur"] == 20 and occs["Aunt Clara"]["date"] == "03-16"
     assert occs["Uncle Tom"]["date"] == "09-02" and "budget_eur" not in occs["Uncle Tom"]
     assert occs["Cousin Li"]["budget_eur"] == 12.5
     assert "Not a date" in B.handle("/gift add Bad 31.02", s)
     assert "35" in B.handle("/gift pot 35", s)
-    assert B.handle('/gift remove "Aunt Barno"', s) == "Removed Aunt Barno."
-    assert "Aunt Barno" not in O.load_config()["occasions"].__repr__()
+    assert B.handle('/gift remove "Aunt Clara"', s) == "Removed Aunt Clara."
+    assert "Aunt Clara" not in O.load_config()["occasions"].__repr__()
     assert "Gift pot" in B.handle("/gift", s)
 
 

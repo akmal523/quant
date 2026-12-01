@@ -1,5 +1,5 @@
 # Copy to <data folder>/occasions.yaml, or let the tool write it for you:
-#   Telegram: /gift add "Aunt Barno" 16.03 20 | /gift pot 35 | /calendar LINK | /gift import
+#   Telegram: /gift add "Aunt Clara" 16.03 20 | /gift pot 35 | /calendar LINK | /gift import
 #   Settings page: "Birthdays & calendar" (link field and an editable table)
 #   Terminal: quant calendar --set | --import | --off
 # The calendar link (QUANT_CALENDAR_ICS_URL in .env.local) lets an event whose
