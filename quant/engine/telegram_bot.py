@@ -47,6 +47,7 @@ from datetime import datetime
 from typing import Any
 
 from quant import paths
+from quant.config import VALID_TIERS
 
 STATE_NAME = "telegram_bot_state.json"
 _log = logging.getLogger(__name__)
@@ -67,6 +68,8 @@ COMMANDS = [
     ("confirm", "Save the pending change"),
     ("cancel", "Drop the pending change"),
     ("history", "Latest trades and done actions"),
+    ("watch", "How close each holding is to a sell, swap or alert"),
+    ("class", "SYMBOL core|active|spec [TARGET%]: set class and target"),
     ("dates", "Birthdays and gifts, next 60 days"),
     ("gift", "add NAME DD.MM [EUR] | remove NAME | pot EUR | import | (year)"),
     ("calendar", "Connect your calendar: /calendar LINK | off"),
@@ -86,6 +89,9 @@ HELP = (
     "/todo - what to do, numbered\n"
     "/done N - mark item N of the last /todo done\n"
     "/history - latest trades and done actions\n"
+    "/watch - per holding: score, loss alert distance, best swap candidate\n"
+    "/class - classes and targets; /class SYMBOL core|active|spec [TARGET%] sets "
+    "one (applies at once; a new holding is Active with no target until set)\n"
     "/dates - birthdays and gifts in the next 60 days, gift pot\n"
     "/gift - birthdays and gifts for the whole year\n"
     "/gift add NAME DD.MM [BUDGET] - add one, e.g. /gift add \"Aunt Clara\" 16.03 20\n"
@@ -463,6 +469,62 @@ def _cmd_done(session: Session, args: list[str]) -> str:
     return DONE.format(line=format_item_line(item))
 
 
+def _cmd_watch() -> str:
+    from quant.engine.holdings_view import holdings_view
+    from quant.engine.today_list import watch_lines
+
+    lines = watch_lines(holdings_view())
+    if not lines:
+        return "No holdings to watch yet."
+    return ("Watching (nothing fires until a limit is crossed):\n"
+            + "\n".join(f"- {x}" for x in lines))
+
+
+# Internal class keys come from config.VALID_TIERS (core, active, spec order).
+_CORE, _ACTIVE, _SPEC = VALID_TIERS
+_CLASS_WORDS = {"core": _CORE, "long-term": _CORE, "active": _ACTIVE,
+                "spec": _SPEC, "speculative": _SPEC}
+_CLASS_NAMES = {_CORE: "core", _ACTIVE: "active", _SPEC: "spec"}
+
+
+def _cmd_class(args: list[str]) -> str:
+    """List classes and targets, or set one (SYMBOL CLASS [TARGET%])."""
+    from datetime import date
+
+    import pandas as pd
+
+    from quant.portfolio import tier_manager as tm
+
+    df = tm.load_tiers()
+    if not args:
+        if df.empty:
+            return "No classes set. Every holding is Active with no target."
+        rows = [f"- {r.symbol}: {_CLASS_NAMES.get(r.tier, r.tier.lower())}"
+                + ("" if pd.isna(r.target_pct) else f", target {r.target_pct:g}%")
+                for r in df.itertuples()]
+        total = float(df["target_pct"].fillna(0).sum())
+        return "Classes and targets:\n" + "\n".join(rows) + f"\nTargets add up to {total:g}%."
+    if len(args) < 2 or args[1].lower() not in _CLASS_WORDS:
+        raise ValueError("Use: /class SYMBOL core|active|spec [TARGET%], "
+                         "e.g. /class PSX active 20")
+    sym, tier = args[0].upper(), _CLASS_WORDS[args[1].lower()]
+    target = None
+    if len(args) > 2:
+        target = float(args[2].rstrip("%").replace(",", "."))
+        if not 0 <= target <= 100:
+            raise ValueError("The target is a percent from 0 to 100.")
+    df = df[df["symbol"] != sym]
+    row = {"symbol": sym, "tier": tier, "target_pct": target,
+           "last_updated": date.today().isoformat(), "notes": "Set from Telegram"}
+    df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+    tm.save_tiers(df)
+    total = float(pd.to_numeric(df["target_pct"], errors="coerce").fillna(0).sum())
+    return (f"Saved: {sym} is {_CLASS_NAMES[tier]}"
+            + (f", target {target:g}%" if target is not None else ", no target")
+            + f". Targets add up to {total:g}%."
+            + (" Over 100%: lower another target." if total > 100 else ""))
+
+
 def _cmd_history() -> str:
     from quant.engine.advice_state import STATUS_DONE, _query
     from quant.ui import copy as C
@@ -597,6 +659,10 @@ def handle(text: str, session: Session) -> str:
             return _cmd_done(session, args)
         if cmd == "/history":
             return _cmd_history()
+        if cmd == "/watch":
+            return _cmd_watch()
+        if cmd == "/class":
+            return _cmd_class(args)
         if cmd == "/calendar":
             return _cmd_calendar(text, session)
         if cmd == "/gift":

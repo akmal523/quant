@@ -227,7 +227,7 @@ def test_swap_item():
 
 
 def test_swap_reads_the_score_from_the_holding_when_not_in_scores():
-    book = [hold("SPC", "SPECULATIVE", 0.5, 0.5, 80.0, "Space Bet", composite=40.0)]
+    book = [hold("SPC", "SPECULATIVE", 0.5, 0.5, 800.0, "Space Bet", composite=40.0)]
     got = T.swap_items(book, IDEAS)
     assert [(i["symbol"], i["target_symbol"], i["class"]) for i in got] == \
         [("SPC", "ACT", "SPECULATIVE")]
@@ -251,7 +251,7 @@ def test_swap_skips_without_stopping():
     got = T.swap_items(book, IDEAS[:2], {"LT": {"composite": 1.0}, "ACT": {"composite": 50.0}})
     assert [i["symbol"] for i in got] == ["ACT"]
     only_self = [{"symbol": "ACT", "composite": 99.0}]
-    two = [hold("ACT", "ALPHA", 0.5, 0.5, 1.0), hold("B", "ALPHA", 0.5, 0.5, 1.0)]
+    two = [hold("ACT", "ALPHA", 0.5, 0.5, 300.0), hold("B", "ALPHA", 0.5, 0.5, 300.0)]
     assert [i["symbol"] for i in T.swap_items(two, only_self, {
         "ACT": {"composite": 10.0}, "B": {"composite": 10.0}})] == ["B"]
     assert T.swap_items(book, None, {"ACT": {"composite": 50.0}}) == []
@@ -303,6 +303,6 @@ def test_reason_percentages_are_exact_for_large_numbers():
 
 
 def test_swap_keeps_going_after_a_holding_inside_the_hurdle():
-    book = [hold("A", "ALPHA", 0.5, 0.5, 1.0), hold("B", "ALPHA", 0.5, 0.5, 1.0)]
+    book = [hold("A", "ALPHA", 0.5, 0.5, 300.0), hold("B", "ALPHA", 0.5, 0.5, 300.0)]
     got = T.swap_items(book, IDEAS[:2], {"A": {"composite": 69.0}, "B": {"composite": 50.0}})
     assert [i["symbol"] for i in got] == ["B"]

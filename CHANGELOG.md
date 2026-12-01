@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.11.0] - 2026-12-01
+
+The bot shows what it is watching, not only what you own.
+
+### Added
+
+- **`/watch`** (Telegram) and a **Watching** section in the morning digest
+  (it replaces the Holdings section): per holding, the score, how far an Active
+  holding is from the loss alert, and the best idea it could be swapped for
+  with the score that idea needs to beat (current score plus the swap hurdle).
+  Nothing fires until a limit is crossed; this shows how close each one is.
+- **`/class`** (Telegram): list classes and targets, or set one with
+  `/class SYMBOL core|active|spec [TARGET%]`. A new holding needs no code or
+  file change: it is Active with no target until you set one.
+
+### Changed
+
+- **Swaps are stricter**: the held score must be medium or high confidence (the
+  idea already needs high), and the sell + buy fees (2 x 1 EUR) must be under 1%
+  of the position, so no swap is suggested for a holding under 200 EUR.
+
 ## [10.10.1] - 2026-12-01
 
 The three judgement calls from the 10.10.0 math audit.

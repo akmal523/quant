@@ -43,8 +43,9 @@ confidence drops; it is never guessed.
 
 An optional daily timer (`schedule`, see below; Linux with systemd) refreshes
 prices and re-evaluates the list on trading days, and each morning sends one
-Telegram digest: value, day change, the market trend, what to do, holdings vs
-target, notable news and any problems. Mail is not supported.
+Telegram digest: value, day change, the market trend, what to do, what it is
+watching (score, loss-alert distance, best swap candidate per holding),
+notable news and any problems. Mail is not supported.
 
 ## Telegram bot: update holdings and log actions from your phone
 
@@ -72,6 +73,8 @@ in Settings is answered.
 | `/confirm`, `/cancel` | save or drop the pending change |
 | `/todo`, `/done N` | the ONE list, numbered; mark item N done |
 | `/history` | the latest trades and done actions |
+| `/class`, `/class SYMBOL core\|active\|spec [TARGET%]` | list classes and targets; set one (a new holding is Active with no target until set) |
+| `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |
 | `/dates` | birthdays and holidays in the next 60 days, with budgets |
 | `/gift` | the whole year of occasions and the monthly gift pot |
 | `/gift add NAME DD.MM [BUDGET]` | add an occasion (`/gift add "Aunt Clara" 29.12 20`) |

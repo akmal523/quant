@@ -12,7 +12,8 @@ plan change, threat, swap) over the live holdings, their 7-day price change,
 the scores and the ideas.
 
 Invariants:
-  - ``build_items`` / ``scores_map`` / ``idea_rows`` / ``change_7d`` are reads only.
+  - ``build_items`` / ``watch_lines`` / ``scores_map`` / ``idea_rows`` /
+    ``change_7d`` are reads only.
   - ``persist`` never raises; it returns the number of items synced.
 """
 from __future__ import annotations
@@ -103,6 +104,17 @@ def build_items(holdings: list[dict] | None, regime: Any = None,
     holdings = [{**h, "change_7d": moves.get(str(h.get("symbol")))} for h in holdings]
     return [{**t, "direction": _DIRECTIONS.get(t["verb"], ui_copy.DIRECTION_BUY)}
             for t in T.build(holdings, scores=scores, ideas=ideas, regime=regime)]
+
+
+def watch_lines(holdings: list[dict] | None, scores: dict | None = None,
+                ideas: list[dict] | None = None) -> list[str]:
+    """What the rules are watching per holding (see action_taxonomy). Reads only."""
+    from quant.engine import action_taxonomy as T
+
+    holdings = list(holdings or [])
+    scores = scores_map() if scores is None else scores
+    ideas = idea_rows(holdings, scores) if ideas is None else ideas
+    return T.watch_lines(holdings, scores=scores, ideas=ideas)
 
 
 def persist(conn: Any = None) -> int:

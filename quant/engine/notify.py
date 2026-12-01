@@ -157,7 +157,11 @@ def build_digest(snap: dict) -> str:
             lines.append(f"{horizon}:")
             lines += [f"- {format_item_line(i)}: {i.get('reason') or ''}".rstrip(": ")
                       for i in group]
-    if snap.get("holdings"):
+    if snap.get("watch"):
+        lines.append("")
+        lines.append("Watching:")
+        lines += [f"- {w}" for w in snap["watch"]]
+    elif snap.get("holdings"):
         lines.append("")
         lines.append("Holdings:")
         lines += [f"- {h}" for h in snap["holdings"]]
@@ -210,6 +214,16 @@ def _coming_up(today: date) -> list[str]:
         return digest_lines(today)
     except Exception as e:  # noqa: BLE001
         _log.debug("%s failed: %s", "_coming_up", type(e).__name__)
+        return []
+
+
+def _watch(holdings: list[dict]) -> list[str]:
+    try:
+        from quant.engine.today_list import watch_lines
+
+        return watch_lines(holdings)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_watch", type(e).__name__)
         return []
 
 
@@ -269,7 +283,8 @@ def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
             "coming_up": _coming_up(today),
             "regime_word": (f"{C.regime_word(key)} ({regime.get('confidence')} confidence)"
                             if key else ""),
-            "items": items, "holdings": rows, "news": news, "issues": issues}
+            "items": items, "holdings": rows, "watch": _watch(holdings),
+            "news": news, "issues": issues}
 
 
 def _state_path() -> str:

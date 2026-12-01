@@ -16,7 +16,8 @@ evidence pointer, and a horizon (Today / This month):
                ``THREAT_DRAWDOWN``; a fall of ``THREAT_CRASH_7D`` within 7 days;
                a trusted score below ``SCORE_FLOOR`` (not Long-term); the
                Speculative part above ``BETS_MAX``; a bear market (once).
-  swap         a scored Active/Speculative holding that trails the best Idea by
+  swap         a scored (medium/high confidence) Active/Speculative holding,
+               worth 200 EUR or more (two 1 EUR fees under 1%), trailing the best Idea by
                more than ``SWAP_HURDLE``; one paired item, and that symbol gets
                no separate buy/sell.
 
@@ -35,6 +36,7 @@ from __future__ import annotations
 from typing import Any
 
 from quant.config import (
+    ACTIVE_TRADE_FEE_EUR,
     BETS_MAX,
     PLAN_CHANGE_GAP,
     REBALANCE_DRIFT_THRESHOLD,
@@ -57,6 +59,9 @@ VERB_SWAP = "swap"
 
 HORIZON_TODAY = "Today"
 HORIZON_MONTH = "This month"
+
+# A swap is two orders: its fees must stay below this share of the position.
+SWAP_MAX_FEE_SHARE = 0.01
 
 # Only these classes are traded on drift / swapped; Long-term uses the plan.
 _ACTIVE_TIERS = ("ALPHA", "SPECULATIVE")
@@ -222,6 +227,10 @@ def swap_items(holdings: list[dict] | None, ideas: list[dict] | None,
         held = _score_of({**h, **s})
         if held is None:
             continue  # an unscored holding is never swapped on a fake 0
+        if str(s.get("confidence") or "medium") not in ("medium", "high"):
+            continue  # a low-confidence score is too unsure to pay two fees on
+        if 2 * ACTIVE_TRADE_FEE_EUR > SWAP_MAX_FEE_SHARE * _num(h.get("value_eur")):
+            continue  # the sell + buy fees would eat more than 1% of the position
         best = max((i for i in ideas if str(i.get("symbol")) != sym),
                    key=lambda i: _num(_score_of(i)), default=None)
         if best is None:
@@ -235,6 +244,38 @@ def swap_items(holdings: list[dict] | None, ideas: list[dict] | None,
             f"{_label(h)}, more than the fee/tax hurdle.",
             HORIZON_TODAY, tier, "Research",
         ) | {"target_symbol": str(best.get("symbol")), "target_name": best.get("name")})
+    return out
+
+
+def watch_lines(holdings: list[dict] | None, scores: dict | None = None,
+                ideas: list[dict] | None = None, hurdle: float = SWAP_HURDLE) -> list[str]:
+    """How close each holding is to an action, in one line each. Pure.
+
+    Shows what the rules are watching even when the ONE list is empty: for an
+    Active/Speculative holding, the best idea it could be swapped for and the
+    score a swap needs; for every holding, the drawdown alert distance.
+    """
+    scores = scores or {}
+    ideas = ideas or []
+    out: list[str] = []
+    for h in holdings or []:
+        sym, tier = str(h.get("symbol")), _tier(h)
+        parts: list[str] = []
+        held = _score_of({**h, **(scores.get(sym) or {})})
+        if held is not None:
+            parts.append(f"score {_num(held):.0f}")
+        pnl = h.get("pnl_pct")
+        if pnl is not None and tier != "FORTRESS":
+            parts.append(f"{pnl * 100:+.0f}% vs paid (alert at -{THREAT_DRAWDOWN * 100:.0f}%)")
+        if tier in _ACTIVE_TIERS and held is not None:
+            best = max((i for i in ideas if str(i.get("symbol")) != sym),
+                       key=lambda i: _num(_score_of(i)), default=None)
+            if best is not None:
+                need = _num(held) + hurdle * 100.0
+                parts.append(f"best alternative {best.get('symbol')} "
+                             f"{_num(_score_of(best)):.0f} (swap above {need:.0f})")
+        if parts:
+            out.append(f"{_label(h)}: " + ", ".join(parts))
     return out
 
 
