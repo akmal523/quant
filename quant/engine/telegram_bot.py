@@ -624,6 +624,21 @@ _CLASS_WORDS = {"core": _CORE, "long-term": _CORE, "active": _ACTIVE,
 _CLASS_NAMES = {_CORE: "core", _ACTIVE: "active", _SPEC: "spec"}
 
 
+def _plan_shares(df) -> dict | None:
+    """With a plan set: {symbol: target fraction of invested} inside its pots."""
+    import pandas as pd
+
+    from quant.engine.plan import load_settings, pot_targets
+
+    s = load_settings()
+    if not s.configured:
+        return None
+    rows = [{"symbol": r.symbol, "tier": r.tier,
+             "target": None if pd.isna(r.target_pct) else float(r.target_pct)}
+            for r in df.itertuples()]
+    return pot_targets(rows, s.pots)
+
+
 def _cmd_class(args: list[str]) -> str:
     """List classes and targets, or set one (SYMBOL CLASS [TARGET%])."""
     from datetime import date
@@ -636,6 +651,14 @@ def _cmd_class(args: list[str]) -> str:
     if not args:
         if df.empty:
             return "No classes set. Every holding is Active with no target."
+        eff = _plan_shares(df)
+        if eff is not None:
+            rows = [f"- {r.symbol}: {_CLASS_NAMES.get(r.tier, r.tier.lower())}"
+                    + (f", {eff[r.symbol] * 100:.0f}% of invested" if r.symbol in eff
+                       else ", no target")
+                    for r in df.itertuples()]
+            return ("Classes and targets (inside your plan's pots):\n"
+                    + "\n".join(rows))
         rows = [f"- {r.symbol}: {_CLASS_NAMES.get(r.tier, r.tier.lower())}"
                 + ("" if pd.isna(r.target_pct) else f", target {r.target_pct:g}%")
                 for r in df.itertuples()]
@@ -655,6 +678,14 @@ def _cmd_class(args: list[str]) -> str:
            "last_updated": date.today().isoformat(), "notes": "Set from Telegram"}
     df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
     tm.save_tiers(df)
+    eff = _plan_shares(df)
+    if eff is not None:
+        pot = _CLASS_NAMES[tier]
+        mates = df[df["tier"] == tier]["symbol"].tolist()
+        return (f"Saved: {sym} is {pot}. Your plan's {pot} pot is shared by "
+                + ", ".join(f"{m} {eff[m] * 100:.0f}%" for m in mates if m in eff)
+                + " of invested. A target here is a weight inside the pot; "
+                "change the pot itself with /plan " + pot + " PERCENT.")
     total = float(pd.to_numeric(df["target_pct"], errors="coerce").fillna(0).sum())
     return (f"Saved: {sym} is {_CLASS_NAMES[tier]}"
             + (f", target {target:g}%" if target is not None else ", no target")

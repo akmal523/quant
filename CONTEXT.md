@@ -1,6 +1,6 @@
 # CONTEXT.md — Vocabulary, Architecture & Binding Rules
 
-The current state of Quant-AI (v10.16.0). Keep terminology consistent across
+The current state of Quant-AI (v10.17.0). Keep terminology consistent across
 code, docs and AI agents. This file states what is true **now**; superseded
 rulings are not repeated here. The version-by-version rulings up to v10.8.9 are
 archived verbatim in
@@ -25,7 +25,7 @@ ONE list in the broker → repeat.**
 | **Holdings table** | `portfolio.csv`: `Symbol, Avg_Entry_Price, Current_Value_EUR, Broker_PnL_EUR` (+ optional `Plan_EUR_month`). The ONLY input. Derived, never typed: invested = Value − Profit; shares = invested / average cost per share (fee-inclusive, Trade Republic "Buy In"). |
 | **Class** (tier) | `FORTRESS` / `ALPHA` / `SPECULATIVE`, shown as **Long-term / Active / Speculative** (descriptive "Speculative (high risk)") via the one map in [`quant/ui/terminology.py`](quant/ui/terminology.py). "Small bets" and "FORTRESS" are banned in UI strings. |
 | **Instrument class** | Stock / Fund (ETF) / Commodity (`EQUITY` / `ETF` / `COMMODITY`); automatic with one override; never "cash". |
-| **Target** | A holding's wanted share of the invested pool, kept in `tiers.csv` (`target_pct`) and edited under Update holdings → Class and target. No target means no drift advice. |
+| **Target** | A holding's wanted share of the invested pool. With a plan set (`plan.yaml`), it is the pot's share times the holding's weight inside the pot (`tiers.csv` `target_pct`; `plan.pot_targets`); a pot with no weights is split equally. Without a plan, `target_pct` is used as is. No target means no drift advice. |
 | **Composite** | The 0–100 score from technical (0.50), fundamental (0.35, stocks only) and news sentiment (0.15), averaged over the parts that exist, plus a confidence tier ([`score_model.py`](quant/engine/score_model.py)). |
 | **Idea** | A watched (not held) symbol with composite ≥ `IDEA_FLOOR` (55). |
 | **The ONE list** | Every action the user should take, grouped **Today** / **This month**; each item is one verb, one name + ticker, one amount, one reason, one evidence pointer. |

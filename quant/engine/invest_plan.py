@@ -32,7 +32,7 @@ from quant.engine.weights import CLASS_ORDER, class_weights
 _log = logging.getLogger(__name__)
 
 ROUND_STEP = 5.0                       # suggestions are whole 5 EUR steps
-DEFAULT_BROAD_ETF = "EUNL.DE"          # the first long-term fund when none is held
+DEFAULT_BROAD_ETF = "EUNL.DE"          # only if the core shortlist cannot be read
 DEFAULT_BROAD_ETF_NAME = "iShares Core MSCI World"
 
 MIN_ORDER_EUR = 25.0
@@ -52,6 +52,19 @@ def _num(value, default: float = 0.0) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def _core_fund() -> tuple[str, str]:
+    """The cheapest all-world fund from the core shortlist (v10.17.0)."""
+    try:
+        from quant.engine.core_funds import recommend
+
+        rec = recommend(1)
+        if rec:
+            return str(rec[0]["symbol"]), str(rec[0]["name"])
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_core_fund", type(e).__name__)
+    return DEFAULT_BROAD_ETF, DEFAULT_BROAD_ETF_NAME
 
 
 def _class_targets(strategy: str, holdings: list[dict] | None = None) -> dict[str, float]:
@@ -217,8 +230,8 @@ def propose_by_class(
     if fortress_gap > 0:
         sp_amt = round_down(fortress_gap, ROUND_STEP)
         if sp_amt >= MIN_ORDER_EUR:
-            savings_plan.append({"symbol": DEFAULT_BROAD_ETF,
-                                 "name": DEFAULT_BROAD_ETF_NAME,
+            sym, name = _core_fund()
+            savings_plan.append({"symbol": sym, "name": name,
                                  "amount_eur": sp_amt, "how": HOW_SAVINGS_PLAN,
                                  "tier": "FORTRESS"})
             used["FORTRESS"] = sp_amt

@@ -409,23 +409,6 @@ def test_positions_use_invested_over_cost_and_the_latest_stored_value(tmp_path, 
     assert pos["POSB"]["value_eur"] == 100.0 and not pos["POSB"]["estimated"]
 
 
-def test_targets_live_in_tiers_csv_and_migrate_once(tmp_path, monkeypatch):
-    from quant import paths
-    from quant.data import user_data
-    from quant.portfolio.tier_manager import load_tiers, target_map
-
-    csv = tmp_path / "portfolio.csv"
-    csv.write_text("Symbol,Avg_Entry_Price,Current_Value_EUR,Broker_PnL_EUR\n"
-                   "EUNL.DE,100,500,0\nNEWX,10,100,0\n", encoding="utf-8")
-    tiers = tmp_path / "tiers.csv"
-    tiers.write_text("symbol,tier,last_updated,notes\nEUNL.DE,FORTRESS,,\n", encoding="utf-8")
-    monkeypatch.setattr(paths, "DATA_PORTFOLIO", str(csv))
-    monkeypatch.setattr(paths, "DATA_TIERS", str(tiers))
-    assert user_data.migrate_targets_into_tiers() == ["EUNL.DE"]
-    assert target_map(load_tiers()) == {"EUNL.DE": 0.5}      # NEWX: no target
-    assert user_data.migrate_targets_into_tiers() == []      # once
-
-
 def _snap(**kw):
     base = {"today": date(2026, 10, 26), "prices_date": date(2026, 10, 23), "total": 1234.0,
             "day_eur": 12.0, "day_pct": 1.0, "since_pct": 5.2,

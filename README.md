@@ -91,9 +91,12 @@ market trend, pipeline health).
    **Plan_EUR_month** for a holding bought through a savings plan. Confirm to
    save; saving is the only way data enters.
 3. **Set classes and targets.** Under **Holdings -> Class and target** (or `/set PSX active 20`)
-   give each holding a class and a target percent; targets should add up to
-   100%. A holding without a target is treated as *active*: it gets alerts and
-   swap checks, but no "buy more" or "sell part" advice.
+   give each holding a class (pot). With a plan set, the pot split is the one
+   source of truth: a holding's target is only its weight inside its pot
+   (core 60% with EUNL 50 and 5J50 10 gives EUNL 50% and 5J50 10%). A pot whose
+   holdings have no target is split equally between them; inside a pot with
+   targets, a holding without one gets alerts and swap checks but no "buy
+   more" or "sell part" advice.
 4. **Set cash and the savings-plan day** in **Settings**.
 5. **Run analysis** once (Settings -> Run analysis). It fetches prices,
    fundamentals and news, and scores everything.
@@ -189,7 +192,7 @@ saved in Settings is answered.
 | `/buy SYMBOL EUR [PRICE]` | record a buy; the price defaults to the latest close |
 | `/sell SYMBOL EUR\|all [PRICE]` | record a sell |
 | `/set SYMBOL VALUE PROFIT [COST]` | the broker numbers for one holding (COST is needed for a new one) |
-| `/set SYMBOL core\|active\|spec [TARGET%]` | a holding's pot and target, e.g. `/set NVDA active 10` |
+| `/set SYMBOL core\|active\|spec [WEIGHT]` | a holding's pot and its weight inside the pot, e.g. `/set NVDA active 10` |
 | `/watch` | per holding: score, distance to the loss alert, best swap candidate and the score it needs |
 | `/dates` | birthdays and holidays in the next 60 days, with budgets |
 | `/gift` | the year of occasions and the monthly gift pot |

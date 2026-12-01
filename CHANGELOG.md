@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.17.0] - 2026-12-01
+
+### Changed
+- The plan's pot split is now the one source of truth for targets. A holding's
+  target in `tiers.csv` is its weight inside its pot; the effective target is
+  the pot's share times that weight (`plan.pot_targets`, used by
+  `holdings_view`). A pot whose holdings have no target is split equally.
+  Without a plan, saved targets are used as before.
+- The plan card no longer warns that holding targets and pots disagree; it
+  names a pot that has a target but no holding yet.
+- `/set` and `/class` reply in pot terms when a plan is set ("PSX 20% of
+  invested").
+- The savings-plan suggestion for a first core fund comes from the core
+  shortlist (cheapest all-world fund) instead of a fixed fund.
+
+### Removed
+- The one-off v10.8.10 migration that seeded targets from a hardcoded map of
+  one user's holdings (`LEGACY_TARGETS_PCT`, `migrate_targets_into_tiers`).
+- A personal balance in the README example.
+
 ## [10.16.0] - 2026-12-01
 
 The program shows what it understood (release 6 of the plan redesign).

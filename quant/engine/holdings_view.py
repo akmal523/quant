@@ -16,6 +16,8 @@ Invariants:
   - Never raises; returns [] on failure.
   - ``current_weight`` and ``target_weight`` are fractions of the invested pool;
     ``target_weight`` (and ``drift``) is None when no target is set.
+  - With a plan set, ``target_weight`` sits inside the plan's pot split
+    (:func:`quant.engine.plan.pot_targets`); the saved targets are weights.
 """
 from __future__ import annotations
 
@@ -44,6 +46,23 @@ def _tiers() -> tuple[dict, dict]:
         return tier_map(df), target_map(df)
     except Exception:  # noqa: BLE001
         return {}, {}
+
+
+def _plan_targets(holdings: list[dict], targets: dict) -> dict:
+    """With a plan set, the targets inside its pot split (v10.17.0); else as saved."""
+    try:
+        from quant.engine.plan import load_settings, pot_targets
+
+        s = load_settings()
+        if not s.configured:
+            return targets
+        return pot_targets([{"symbol": h["symbol"], "tier": h["tier"],
+                             "target": targets.get(h["symbol"])} for h in holdings], s.pots)
+    except Exception as e:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).debug("%s failed: %s", "_plan_targets", type(e).__name__)
+        return targets
 
 
 def holdings_view(conn: Any = None) -> list[dict]:
@@ -79,6 +98,7 @@ def holdings_view(conn: Any = None) -> list[dict]:
         })
     # v10.8.7 (T3/R-C3): the ONE weight math. No local value/total here.
     weights = instrument_weights(out)
+    targets = _plan_targets(out, targets)
     for h in out:
         h["current_weight"] = weights.get(h["symbol"], 0.0)
         # No target set -> None (no drift advice), never 0% (v10.8.10).

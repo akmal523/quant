@@ -202,13 +202,44 @@ def _months_to(target: float, have: float, per_month: float) -> int | None:
     return math.ceil((target - have) / per_month)
 
 
+def pot_of(tier) -> str:
+    """The pot a tier belongs to; anything unknown is active."""
+    tier = str(tier or "ALPHA").upper()
+    return next((p for p, t in POT_TIER.items() if t == tier), "active")
+
+
+def pot_targets(rows: list[dict], pots: dict) -> dict:
+    """Per symbol: its target fraction of invested, inside the plan's pots (v10.17.0).
+
+    The plan's pot split is the one source of truth. A holding's own target is
+    only its weight inside its pot: core 60% with EUNL 50 and 5J50 10 gives EUNL
+    50% and 5J50 10%; with EUNL 5 and 5J50 1 it gives the same. A pot whose
+    holdings have no target at all is split equally between them; inside a pot
+    with targets, a holding without one keeps no target (no drift advice).
+    ``rows``: ``[{"symbol", "tier", "target"}]`` with ``target`` a fraction or
+    None. Pure.
+    """
+    members: dict = {p: [] for p in POTS}
+    for r in rows:
+        members[pot_of(r.get("tier"))].append(r)
+    out: dict = {}
+    for pot, group in members.items():
+        share = _f(pots.get(pot)) / 100.0
+        weights = {str(r["symbol"]): _f(r.get("target")) for r in group
+                   if r.get("target") is not None}
+        total = sum(weights.values())
+        if total > 0:
+            out.update({sym: share * w / total for sym, w in weights.items()})
+        elif group:
+            out.update({str(r["symbol"]): share / len(group) for r in group})
+    return out
+
+
 def pot_shares(holdings: list[dict] | None) -> dict:
     """Invested value and share per pot from the holdings (tier field)."""
     value = {p: 0.0 for p in POTS}
     for h in holdings or []:
-        tier = str(h.get("tier") or "ALPHA").upper()
-        pot = next((p for p, t in POT_TIER.items() if t == tier), "active")
-        value[pot] += _f(h.get("value_eur"))
+        value[pot_of(h.get("tier"))] += _f(h.get("value_eur"))
     total = sum(value.values())
     return {"value": value, "total": total,
             "share": {p: (value[p] / total * 100.0 if total > 0 else 0.0) for p in POTS}}
@@ -246,14 +277,7 @@ def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
     free = max(invest - plan_eur, 0.0)
     pots = pot_shares(holdings)
     gaps = {p: s.pots[p] - pots["share"][p] for p in POTS}
-    targeted = [h for h in holdings or [] if h.get("target_weight") is not None]
-    holding_targets = None
-    if targeted:
-        holding_targets = {p: 0.0 for p in POTS}
-        for h in targeted:
-            tier = str(h.get("tier") or "ALPHA").upper()
-            pot = next((p for p, t in POT_TIER.items() if t == tier), "active")
-            holding_targets[pot] += _f(h.get("target_weight")) * 100.0
+    empty_pots = [p for p in POTS if s.pots[p] > 0 and pots["value"][p] <= 0]
     if pots["share"]["spec"] >= s.spec_cap:
         gaps["spec"] = -1e9  # never send free money into a full speculative pot
     free_to = max(POTS, key=lambda p: gaps[p]) if free >= MIN_ORDER_EUR else None
@@ -267,7 +291,7 @@ def waterfall(s: PlanSettings, cash_now: float | None, plan_eur: float,
         "invested": pots["total"],
         "invest_months": (_months_to(s.invest_goal, pots["total"], invest)
                           if s.invest_goal > 0 else None),
-        "pots": pots, "gaps": gaps, "holding_targets": holding_targets,
+        "pots": pots, "gaps": gaps, "empty_pots": empty_pots,
         "core_notes": core_lines(holdings, shortlist),
     }
 
@@ -324,13 +348,11 @@ def card_lines(s: PlanSettings, w: dict, today: date | None = None) -> list[str]
                        f"about {_month_name(today, w['invest_months'])} at this pace "
                        "(without market moves).")
     out += [f"Core funds: {x}" for x in w.get("core_notes") or []]
-    held = w.get("holding_targets")
-    if held and any(abs(held[p] - s.pots[p]) > 1.0 for p in POTS):
-        out.append("Your holding targets add up to " + ", ".join(
-            f"{POT_WORD[p].lower()} {held[p]:.0f}%" for p in POTS)
-            + f", not your plan's {s.pots['core']:.0f}/{s.pots['active']:.0f}/"
-            f"{s.pots['spec']:.0f}; the to-do list follows the holding targets. "
-            "Change one of them (/set SYMBOL core 50, or /plan core 60).")
+    for p in w.get("empty_pots") or []:
+        if p == "core" and w.get("core_notes"):
+            continue   # the core-fund note already recommends one
+        out.append(f"The {POT_WORD[p].lower()} pot ({s.pots[p]:.0f}%) has no holding yet; "
+                   f"free money for it waits until you add one (/set SYMBOL {p}).")
     share = w["pots"]["share"]
     out.append("Pots now vs target: " + ", ".join(
         f"{POT_WORD[p]} {share[p]:.0f}% ({s.pots[p]:.0f}%)" for p in POTS)
