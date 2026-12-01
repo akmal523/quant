@@ -301,6 +301,46 @@ def card_lines(s: PlanSettings, w: dict, today: date | None = None) -> list[str]
     return out
 
 
+# ── Sale proceeds (pure) ──────────────────────────────────────────────────────
+
+PROCEEDS_WINDOW_DAYS = 45
+
+
+def pending_proceeds(trades: list[dict], plan_amounts: dict | None = None,
+                     today: date | None = None,
+                     window_days: int = PROCEEDS_WINDOW_DAYS) -> float:
+    """Sale money not yet spent on a buy, over the last ``window_days``. Pure.
+
+    Walks the trades in date order: a sell adds its amount, a buy spends from it
+    (never below zero). A savings-plan buy (the plan's symbol and amount, within
+    1 EUR) is new money, not proceeds, and spends nothing.
+    """
+    today = today or date.today()
+    plan_amounts = plan_amounts or {}
+    left = 0.0
+    for t in sorted(trades or [], key=lambda t: str(t.get("date"))):
+        d = t.get("date")
+        d = d if isinstance(d, date) else date.fromisoformat(str(d)[:10])
+        if (today - d).days > window_days:
+            continue
+        amt, sym = _f(t.get("amount_eur")), str(t.get("symbol") or "")
+        if str(t.get("action")) == "sell":
+            left += amt
+        elif str(t.get("action")) == "buy":
+            plan = plan_amounts.get(sym)
+            if plan and abs(amt - plan) <= 1.0:
+                continue
+            left = max(left - amt, 0.0)
+    return round(left, 2)
+
+
+def proceeds_target(w: dict) -> str | None:
+    """The pot furthest below target that may receive money (spec only under cap)."""
+    gaps = w.get("gaps") or {}
+    ok = {p: g for p, g in gaps.items() if g > -1e8}
+    return max(ok, key=lambda p: ok[p]) if ok else None
+
+
 # ── Reading the live state (I/O) ──────────────────────────────────────────────
 
 def current(today: date | None = None) -> tuple[PlanSettings, dict, list[str]]:
@@ -320,6 +360,32 @@ def current(today: date | None = None) -> tuple[PlanSettings, dict, list[str]]:
         _log.debug("%s failed: %s", "plan.current", type(e).__name__)
         w = waterfall(s, 0.0, 0.0, [])
     return s, w, card_lines(s, w, today)
+
+
+def money_for_list(conn=None, today: date | None = None) -> dict:
+    """Budget for the to-do list: free money, unspent proceeds and their pot.
+
+    Without a plan returns ``{"budget": None, ...}`` so the list keeps the old,
+    uncapped behaviour. Never raises.
+    """
+    s, w, _lines = current(today)
+    out = {"budget": None, "proceeds": 0.0, "pot": proceeds_target(w)}
+    try:
+        from quant.engine.reminders import _plan_amounts
+        from quant.engine.today_list import _rows
+        from quant.portfolio.portfolio import load_portfolio
+
+        df = load_portfolio(paths.DATA_PORTFOLIO)
+        rows = [] if df is None or df.empty else df.to_dict("records")
+        trades = [dict(zip(("date", "symbol", "action", "amount_eur"), r, strict=True))
+                  for r in _rows("SELECT date, symbol, action, amount_eur FROM trades",
+                                 conn=conn)]
+        out["proceeds"] = pending_proceeds(trades, _plan_amounts(rows), today)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "money_for_list", type(e).__name__)
+    if s.configured:
+        out["budget"] = w["free"]
+    return out
 
 
 def as_dict(s: PlanSettings) -> dict:

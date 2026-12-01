@@ -102,8 +102,24 @@ def build_items(holdings: list[dict] | None, regime: Any = None,
     ideas = idea_rows(holdings, scores) if ideas is None else ideas
     moves = change_7d([str(h.get("symbol")) for h in holdings])
     holdings = [{**h, "change_7d": moves.get(str(h.get("symbol")))} for h in holdings]
+    money = _money()
     return [{**t, "direction": _DIRECTIONS.get(t["verb"], ui_copy.DIRECTION_BUY)}
-            for t in T.build(holdings, scores=scores, ideas=ideas, regime=regime)]
+            for t in T.build(holdings, scores=scores, ideas=ideas, regime=regime,
+                             budget=money["budget"], proceeds=money["proceeds"],
+                             proceeds_pot=money["pot"])]
+
+
+def _money() -> dict:
+    """Free money and unspent sale proceeds from the plan (v10.13.0)."""
+    try:
+        from quant.engine.plan import money_for_list
+
+        return money_for_list()
+    except Exception as e:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).debug("%s failed: %s", "_money", type(e).__name__)
+        return {"budget": None, "proceeds": 0.0, "pot": None}
 
 
 def watch_lines(holdings: list[dict] | None, scores: dict | None = None,

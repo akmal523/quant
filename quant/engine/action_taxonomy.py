@@ -41,6 +41,7 @@ from quant.config import (
     PLAN_CHANGE_GAP,
     REBALANCE_DRIFT_THRESHOLD,
     SCORE_FLOOR,
+    SELL_DRIFT_THRESHOLD,
     SPEC_STOP,
     SPEC_TAKE,
     SWAP_HURDLE,
@@ -99,9 +100,18 @@ def _is_bear(regime: Any) -> bool:
 # ── Rebalance (Active / Speculative) ──────────────────────────────────────────
 
 def rebalance_items(holdings: list[dict] | None, regime: Any = None,
-                    threshold: float = REBALANCE_DRIFT_THRESHOLD) -> list[dict]:
-    """Drift beyond the threshold -> a sized sell (Today) or buy (This month)."""
+                    threshold: float = REBALANCE_DRIFT_THRESHOLD,
+                    budget: float | None = None) -> list[dict]:
+    """Drift -> a sized buy (This month) or, far over target, a sell (Today).
+
+    v10.13.0: drift is fixed with new money first. A buy fires at ``threshold``
+    under target and is capped by ``budget`` (this month's free money plus
+    unspent sale proceeds; None = no plan, uncapped). A sell fires only at
+    ``SELL_DRIFT_THRESHOLD`` (or ``threshold`` if larger) over target.
+    """
     holdings = holdings or []
+    sell_at = max(threshold, SELL_DRIFT_THRESHOLD)
+    left = budget
     total = sum(_num(h.get("value_eur")) for h in holdings)
     out: list[dict] = []
     for h in holdings:
@@ -111,7 +121,7 @@ def rebalance_items(holdings: list[dict] | None, regime: Any = None,
         cur, tgt = _num(h.get("current_weight")), _num(tgt)
         drift = cur - tgt
         sym, value = str(h.get("symbol")), _num(h.get("value_eur"))
-        if drift > threshold:
+        if drift > sell_at:
             # Never a Long-term holding here (_ACTIVE_TIERS), so only the
             # untouchable and size laws apply.
             amount = (None if sizing.is_untouchable(value)
@@ -123,11 +133,16 @@ def rebalance_items(holdings: list[dict] | None, regime: Any = None,
                     HORIZON_TODAY, tier, "Holdings analysis"))
         elif -drift > threshold and not (tier == "ALPHA" and _is_bear(regime)):
             amount = sizing.round_buy(-drift * total)
+            if left is not None:
+                amount = min(amount, sizing.round_down(left, 10.0))
             # Buys are whole 10 EUR steps, so >= 25 and > 25 are the same.
             if amount >= sizing.SELL_MIN_EUR:  # pragma: no mutate
+                if left is not None:
+                    left -= amount
                 out.append(_item(
                     VERB_BUY, sym, _label(h), amount,
-                    f"{-drift * 100:.0f}pp below its {tgt * 100:.0f}% target.",
+                    f"{-drift * 100:.0f}pp below its {tgt * 100:.0f}% target"
+                    + (" (from free money)." if budget is not None else "."),
                     HORIZON_MONTH, tier, "Holdings analysis"))
     return out
 
@@ -281,14 +296,44 @@ def watch_lines(holdings: list[dict] | None, scores: dict | None = None,
 
 # ── The ONE list ──────────────────────────────────────────────────────────────
 
+def reinvest_items(proceeds: float, pot: str | None,
+                   holdings: list[dict] | None) -> list[dict]:
+    """Unspent sale proceeds -> one buy into the pot furthest below target."""
+    if proceeds < sizing.SELL_MIN_EUR or pot is None:
+        return []
+    tier = {"core": "FORTRESS", "active": "ALPHA", "spec": "SPECULATIVE"}[pot]
+    word = {"core": "core", "active": "active", "spec": "speculative"}[pot]
+    in_pot = [h for h in holdings or [] if _tier(h) == tier]
+    best = max(in_pot, key=lambda h: _num(h.get("target_weight"))
+               - _num(h.get("current_weight")), default=None)
+    amount = sizing.round_down(proceeds, 5.0)
+    if best is None:
+        return [_item(VERB_BUY, None, f"the {word} pot", amount,
+                      f"money from your sales; the {word} pot is furthest below "
+                      "its target.", HORIZON_MONTH, tier, "Sale proceeds")]
+    return [_item(VERB_BUY, str(best.get("symbol")), _label(best), amount,
+                  f"money from your sales goes to the {word} pot, furthest below "
+                  "its target.", HORIZON_MONTH, tier, "Sale proceeds")]
+
+
 def build(holdings: list[dict] | None, scores: dict | None = None,
-          ideas: list[dict] | None = None, regime: Any = None) -> list[dict]:
+          ideas: list[dict] | None = None, regime: Any = None,
+          budget: float | None = None, proceeds: float = 0.0,
+          proceeds_pot: str | None = None) -> list[dict]:
     """All rules as ONE list, Today before This month."""
     holdings = holdings or []
     swaps = swap_items(holdings, ideas, scores)
     swapped = {str(s["symbol"]) for s in swaps}
-    items = [i for i in rebalance_items(holdings, regime)
+    items = [i for i in rebalance_items(holdings, regime, budget=budget)
              if str(i["symbol"]) not in swapped]
+    if not swaps:  # a chosen swap spends its own proceeds
+        for r in reinvest_items(proceeds, proceeds_pot, holdings):
+            same = [i for i in items if i["verb"] == VERB_BUY and r["symbol"]
+                    and i["symbol"] == r["symbol"]]
+            for i in same:  # one buy per holding: merge free money and proceeds
+                items.remove(i)
+                r["amount_eur"] = r["amount_eur"] + i["amount_eur"]
+            items.append(r)
     items += plan_change_items(holdings)
     items += threat_items(holdings, scores, regime)
     items += swaps

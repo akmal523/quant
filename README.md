@@ -129,7 +129,9 @@ and every threshold in [`quant/config.py`](quant/config.py).
 
 | Action | When | Applies to |
 |--------|------|------------|
-| Sell part / Buy | more than 5 percentage points away from the target share | holdings with a target |
+| Buy | more than 5 percentage points below the target share; paid from the month's free money (with a plan) | holdings with a target |
+| Sell part | more than 10 percentage points above the target share (smaller drift is fixed with new money) | holdings with a target |
+| Reinvest | money from sales not yet spent (25 EUR or more, last 45 days) goes to the pot furthest below its target | the neediest pot |
 | Review: loss | 20% or more below what you paid | active and speculative |
 | Review: crash | a fall of 15% or more within 7 days | all |
 | Review: score | score below 40 (medium or high confidence) | active and speculative |

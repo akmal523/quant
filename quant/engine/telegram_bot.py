@@ -380,11 +380,28 @@ def _cmd_confirm(session: Session) -> str:
     cleaned, errors = _clean(session.pending["rows"])
     if errors:
         return "\n".join(errors)
+    sold = any(str(c.get("kind")) == "Sold"
+               for c in session.pending["diff"].get("changes", []))
     res = confirm_save(cleaned, session.pending["diff"])
     session.pending = None
     if not res.get("ok"):
         return SAVE_FAILED
-    return SAVED.format(n=res.get("changes", 0))
+    return SAVED.format(n=res.get("changes", 0)) + (_proceeds_line() if sold else "")
+
+
+def _proceeds_line() -> str:
+    """Where the money from a sale goes (v10.13.0). Never raises."""
+    try:
+        from quant.engine.plan import POT_WORD, money_for_list
+
+        m = money_for_list()
+        if m["proceeds"] >= 25 and m["pot"]:
+            return (f"\nMoney from your sales ({m['proceeds']:.0f} EUR) goes to the "
+                    f"{POT_WORD[m['pot']].lower()} pot, furthest below its target; "
+                    "the buy is on /todo.")
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_proceeds_line", type(e).__name__)
+    return ""
 
 
 def _cmd_portfolio() -> str:

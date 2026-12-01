@@ -66,7 +66,8 @@ FUNNEL_TOP_N = 24                      # Stage 2 survivors for heavy analysis
 # ── v10.7.3 (Part 5.1): ONE invested-pool target map ──────────────────────────
 
 # Rebalancing thresholds & frequencies.
-REBALANCE_DRIFT_THRESHOLD = 0.05   # generic drift trigger (5%)
+REBALANCE_DRIFT_THRESHOLD = 0.05   # under target by this -> buy (with new money)
+SELL_DRIFT_THRESHOLD = 0.10        # over target by this -> sell part (v10.13.0)
 
 
 # ── v10.8.7 (T4): decision-taxonomy thresholds (ONE config module) ────────────

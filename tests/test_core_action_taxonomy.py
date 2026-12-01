@@ -79,10 +79,20 @@ def test_rebalance_drift_exactly_at_the_threshold_is_left_alone():
     base = hold("LT", "FORTRESS", 0.95, 0.95, 9500.0)
     assert T.rebalance_items([base, hold("A", "ALPHA", 0.05, 0.0, 500.0)]) == []
     assert T.rebalance_items([base, hold("A", "ALPHA", 0.0, 0.05, 500.0)]) == []
-    over = T.rebalance_items([base, hold("A", "ALPHA", 0.06, 0.0, 600.0)])
     under = T.rebalance_items([base, hold("A", "ALPHA", 0.0, 0.06, 0.0)])
-    assert [(i["verb"], i["amount_eur"]) for i in over] == [("sell_part", 595.0)]
     assert [(i["verb"], i["amount_eur"]) for i in under] == [("buy", 570.0)]
+
+
+def test_sell_only_far_over_target_buys_capped_by_new_money():
+    base = hold("LT", "FORTRESS", 0.85, 0.85, 8500.0)
+    # 6pp over: fixed with new money, no sell (v10.13.0)
+    assert T.rebalance_items([base, hold("A", "ALPHA", 0.06, 0.0, 600.0)]) == []
+    over = T.rebalance_items([base, hold("A", "ALPHA", 0.11, 0.0, 1100.0)])
+    assert [i["verb"] for i in over] == ["sell_part"]
+    under = [base, hold("A", "ALPHA", 0.0, 0.15, 0.0)]
+    assert [i["amount_eur"] for i in T.rebalance_items(under, budget=120.0)] == [120.0]
+    assert T.rebalance_items(under, budget=20.0) == []
+    assert "free money" in T.rebalance_items(under, budget=500.0)[0]["reason"]
 
 
 def test_rebalance_threshold_argument():

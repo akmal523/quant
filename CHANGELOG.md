@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.13.0] - 2026-12-01
+
+Drift is fixed with new money; sale proceeds have one rule (release 3 of the plan redesign).
+
+### Changed
+
+- **Sell part** now fires only more than 10 percentage points above target
+  (was 5). Smaller drift is fixed by sending new money elsewhere, like
+  robo-advisors do: no fees, no tax.
+- **Buy** (5 points under target) is capped by this month's free money from the
+  plan, and says so. Without a plan the old uncapped buy stays.
+
+### Added
+
+- **Sale proceeds**: money from sales not yet spent on a buy (last 45 days;
+  savings-plan buys do not count) becomes one "Reinvest" item into the pot
+  furthest below its target, merged with any buy for the same holding. A chosen
+  swap spends its own proceeds. After a confirmed sale the bot says where the
+  money goes.
+
 ## [10.12.0] - 2026-12-01
 
 Your monthly plan: a waterfall into pots (releases 1 and 2 of the plan redesign).
