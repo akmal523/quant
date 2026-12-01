@@ -187,6 +187,14 @@ def components_for(conn: Any, symbol: str) -> dict:
     }
 
 
+def drop_score(conn: Any, symbol: str) -> None:
+    """Delete one symbol's row from the ``scores`` store. Never raises."""
+    try:
+        conn.execute("DELETE FROM scores WHERE symbol = ?", [str(symbol)])
+    except Exception as e:  # noqa: BLE001
+        logger.debug("drop_score failed: %s", type(e).__name__)
+
+
 def write_scores(conn: Any, symbol: str, result: dict) -> None:
     """Upsert one row into the ``scores`` store. Never raises."""
     comps = result.get("components") or {}
@@ -286,6 +294,9 @@ def _scoring_stage(conn: Any, run_id: str, symbols: list[str]) -> dict:
         result = score_model.composite(components_for(conn, sym),
                                        _instrument_class(conn, sym))
         if result["composite"] is None:
+            # Too little data now: drop the old row so a stale score does not
+            # keep driving threats and ideas (v10.10.1).
+            drop_score(conn, sym)
             continue
         write_scores(conn, sym, result)
         scored += 1

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.10.1] - 2026-12-01
+
+The three judgement calls from the 10.10.0 math audit.
+
+### Fixed
+
+- **Market trend confidence**: a mixed ("sideways") market is never reported
+  with high confidence; it is capped at medium. Confidence measures how far the
+  index is from its 200-day average, not how settled the trend is.
+- **P/E for loss-makers**: the forward P/E is used only when the trailing EPS
+  is known and positive. Yahoo omits the trailing P/E for loss-makers, and the
+  old fallback gave them valuation points from an analyst forecast. Otherwise
+  the part is left out, never guessed.
+- **Stale scores**: when a symbol no longer has enough data for a score, its old
+  row is removed, so an outdated score no longer drives threats and ideas.
+
 ## [10.10.0] - 2026-12-01
 
 "Set it up from the chat." Anyone can connect their own calendar and keep a

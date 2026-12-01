@@ -88,6 +88,25 @@ def _compute_icr(data: dict) -> float | None:
 
 # ── Alpha Vantage (free tier) ─────────────────────────────────────────────────
 
+def pe_from_info(info: dict) -> float | None:
+    """P/E for scoring: trailing, else forward only for a profitable company.
+
+    Yahoo leaves out the trailing P/E when the last twelve months lost money.
+    Falling back to the forward P/E then would hand a loss-maker valuation
+    points from an analyst forecast, so the forward P/E is used only when the
+    trailing EPS is known and positive. Otherwise the part is left out (v10.10.1).
+    """
+    pe = info.get("trailingPE")
+    if pe is not None:
+        return pe
+    eps = info.get("trailingEps")
+    try:
+        profitable = eps is not None and float(eps) > 0
+    except (TypeError, ValueError):
+        profitable = False
+    return info.get("forwardPE") if profitable else None
+
+
 # ── yfinance Fallback ─────────────────────────────────────────────────────────
 
 def _yf_worker(symbol: str, result: list) -> None:
@@ -96,7 +115,7 @@ def _yf_worker(symbol: str, result: list) -> None:
         ticker = yf.Ticker(symbol)
         info = ticker.info or {}
 
-        pe  = info.get("trailingPE") or info.get("forwardPE")
+        pe  = pe_from_info(info)
         peg = info.get("pegRatio")
         roe = info.get("returnOnEquity")
         de  = info.get("debtToEquity")

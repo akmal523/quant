@@ -191,4 +191,8 @@ def trend_regime(closes: list[float]) -> tuple[str, float, str] | None:
         confidence = "medium"
     else:
         confidence = "low"
+    # A mixed (chop) label is never firm: today's distance from the average says
+    # how far the index is, not how settled the trend is (v10.10.1).
+    if label == "chop" and confidence == "high":
+        confidence = "medium"
     return label, dev, confidence
