@@ -21,6 +21,7 @@ Invariants:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import urllib.parse
 import urllib.request
@@ -28,6 +29,8 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from quant import paths
+
+_log = logging.getLogger(__name__)
 
 NOTIFY_FILE = os.path.join(str(paths.DATA_DIR), "notify.toml")
 STATE_NAME = "notify_state.json"
@@ -136,6 +139,14 @@ def build_digest(snap: dict) -> str:
                         else ""))
     if snap.get("regime_word"):
         lines.append(f"Market: {snap['regime_word']}")
+    if snap.get("savings"):
+        lines.append("")
+        lines.append("Savings plan:")
+        lines += [f"- {x}" for x in snap["savings"]]
+    if snap.get("coming_up"):
+        lines.append("")
+        lines.append("Coming up:")
+        lines += [f"- {x}" for x in snap["coming_up"]]
     items = snap.get("items") or []
     lines.append("")
     if not items:
@@ -160,11 +171,52 @@ def build_digest(snap: dict) -> str:
     return "\n".join(lines)
 
 
+def _since_first_purchase(conn: Any, holdings: list[dict]) -> float | None:
+    """Cost-based result at today's prices: (open profit + realized) / invested.
+
+    Uses the live holdings view (value and profit at the latest prices), not the
+    broker numbers last typed into portfolio.csv, which go stale. Never raises.
+    """
+    try:
+        from quant.engine.flows import cost_based_return
+
+        rows = [{"Current_Value_EUR": h.get("value_eur"),
+                 "Broker_PnL_EUR": h.get("profit_eur")} for h in holdings or []]
+        if not rows:
+            return None
+        row = conn.execute("SELECT COALESCE(SUM(realized_pnl_eur), 0) FROM trades "
+                           "WHERE realized_pnl_eur IS NOT NULL AND NOT isnan(realized_pnl_eur)"
+                           ).fetchone()
+        return cost_based_return(rows, row[0] if row else 0)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_since_first_purchase", type(e).__name__)
+        return None
+
+
+def _savings_lines(conn: Any, today: date) -> list[str]:
+    try:
+        from quant.engine.reminders import savings_lines
+
+        return savings_lines(conn, today)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_savings_lines", type(e).__name__)
+        return []
+
+
+def _coming_up(today: date) -> list[str]:
+    try:
+        from quant.engine.occasions import digest_lines
+
+        return digest_lines(today)
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_coming_up", type(e).__name__)
+        return []
+
+
 def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
                     today: date | None = None) -> dict:
     """Collect the digest inputs from the stores (reads only)."""
     from quant.engine import mtm
-    from quant.engine.flows import load_flows, since_first_return
     from quant.portfolio.regime_constraints import regime_key
     from quant.reporting.artifacts import read_regime, read_score_row
     from quant.ui import copy as C
@@ -172,8 +224,7 @@ def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
     today = today or date.today()
     total = mtm.latest_total(conn)
     day_eur, day_pct, _d = mtm.day_delta(conn)
-    series = [(r["date"], r["value_eur"]) for r in mtm.read_total_series(conn)]
-    since = since_first_return(series, load_flows(conn))
+    since = _since_first_purchase(conn, holdings)
     regime = read_regime()
     key = regime_key(regime)
     rows = []
@@ -212,6 +263,8 @@ def digest_snapshot(conn: Any, items: list[dict], holdings: list[dict],
             "total": total.get("value_eur") if total else None,
             "day_eur": day_eur, "day_pct": day_pct,
             "since_pct": None if since is None else since * 100.0,
+            "savings": _savings_lines(conn, today),
+            "coming_up": _coming_up(today),
             "regime_word": (f"{C.regime_word(key)} ({regime.get('confidence')} confidence)"
                             if key else ""),
             "items": items, "holdings": rows, "news": news, "issues": issues}

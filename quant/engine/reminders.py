@@ -19,8 +19,11 @@ Invariants:
 """
 from __future__ import annotations
 
-from datetime import date
+import logging
+from datetime import date, timedelta
 from typing import Any
+
+_log = logging.getLogger(__name__)
 
 KIND_SAVINGS = "savings_plan"
 
@@ -131,3 +134,86 @@ def dismiss(conn: Any, today: date | None = None, day: int | None = None) -> boo
     when = plan_date(today, int(day))
     _meta_set(conn, _meta_key(when), today.isoformat())
     return True
+
+
+# ── v10.9.2: the heads-up (the broker runs the plan; never a to-do) ──────────
+
+def _plan_amounts(rows: list[dict] | None) -> dict[str, float]:
+    """Per-symbol monthly plan amount; rows without a positive plan are skipped."""
+    out: dict[str, float] = {}
+    for r in rows or []:
+        sym = str(r.get("Symbol") or "").strip()
+        try:
+            amt = float(r.get("Plan_EUR_month"))
+        except (TypeError, ValueError):
+            continue
+        if not sym or amt != amt or amt <= 0:
+            continue
+        out[sym] = out.get(sym, 0.0) + amt
+    return out
+
+
+def _join(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def upcoming_savings_plan(today: date, day: int | None,
+                          rows: list[dict] | None) -> str | None:
+    """"Tomorrow (2 Dec): savings plan buys ..." when the plan runs today/tomorrow."""
+    if not day:
+        return None
+    amounts = _plan_amounts(rows)
+    if not amounts:
+        return None
+    tomorrow = today + timedelta(days=1)
+    if plan_date(today, int(day)) == today:
+        word, when = "Today", today
+    elif plan_date(tomorrow, int(day)) == tomorrow:
+        word, when = "Tomorrow", tomorrow
+    else:
+        return None
+    buys = _join([f"{a:.0f} EUR {s}" for s, a in amounts.items()])
+    return (f"{word} ({when.day} {when.strftime('%b')}): savings plan buys "
+            f"{buys} automatically - nothing to do.")
+
+
+def not_recorded_message(reminder: dict, rows: list[dict] | None) -> str:
+    """The "not recorded yet" line: what to send once the buy shows in the broker."""
+    from quant.ui import copy as C
+
+    amounts = _plan_amounts(rows)
+    total = sum(amounts.values()) or float(reminder.get("amount_eur") or 0)
+    cmds = _join([f"/buy {s} {a:.0f}" for s, a in amounts.items()]) if amounts else "/buy"
+    return (f"Savings plan of {C.fmt_date(reminder['date'])} ({total:.0f} EUR) "
+            f"not recorded yet: send {cmds} once it shows in Trade Republic.")
+
+
+def savings_lines(conn: Any, today: date | None = None, day: int | None = None,
+                  rows: list[dict] | None = None) -> list[str]:
+    """The savings-plan lines for the digest and /todo. Never raises."""
+    try:
+        today = today or date.today()
+        if day is None:
+            from quant.portfolio.account import load_account
+
+            day = load_account().savings_plan_day
+        if not day:
+            return []
+        if rows is None:
+            from quant import paths
+            from quant.portfolio.portfolio import load_portfolio
+
+            df = load_portfolio(paths.DATA_PORTFOLIO)
+            rows = [] if df is None or df.empty else df.to_dict("records")
+        lines = []
+        heads_up = upcoming_savings_plan(today, int(day), rows)
+        if heads_up:
+            lines.append(heads_up)
+        amount = sum(_plan_amounts(rows).values())
+        rem = savings_plan_reminder(conn, today, int(day), amount) if amount > 0 else None
+        if rem:
+            lines.append(not_recorded_message(rem, rows))
+        return lines
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "savings_lines", type(e).__name__)
+        return []

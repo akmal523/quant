@@ -118,3 +118,23 @@ def since_first_return(series: list[tuple], flows: list[dict]) -> float | None:
     start, end = _as_date(d0), _as_date(d1)
     later = [f for f in flows or [] if start < _as_date(f.get("date")) <= end]
     return modified_dietz(float(v0), float(v1), later, start, end)
+
+
+def cost_based_return(rows: list[dict], realized_sum: float | None) -> float | None:
+    """Honest result since the first purchase, as a fraction (v10.9.2).
+
+    (open-position profit + realized profit) / money still invested in open
+    positions (Current_Value_EUR - Broker_PnL_EUR). Missing numbers count as 0.
+    None when nothing is invested.
+    """
+    def num(v: Any) -> float:
+        if v is None or v != v:   # None / NaN count as 0
+            return 0.0
+        return float(v)
+
+    profit = sum(num(r.get("Broker_PnL_EUR")) for r in rows or [])
+    invested = sum(num(r.get("Current_Value_EUR")) - num(r.get("Broker_PnL_EUR"))
+                   for r in rows or [])
+    if invested <= 0:
+        return None
+    return (profit + num(realized_sum)) / invested

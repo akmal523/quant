@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [10.9.2] - 2026-12-01
+
+"Tell me what happens anyway." The bot said "Nothing to do" on the day before
+the savings plan bought, and its "since first purchase" figure was twice the
+real loss.
+
+### Added
+
+- **Savings plan heads-up**: the digest and `/todo` say the day before (and on
+  the day) that the plan buys automatically, e.g. "Tomorrow (2 Dec): savings
+  plan buys 200 EUR EUNL.DE automatically - nothing to do". After the date,
+  if no buy is recorded, they say which `/buy` to send. It is never a to-do.
+- **Occasions**: birthdays and holidays with gift budgets from
+  `occasions.yaml` in the data folder (see `examples/occasions.example.yaml`;
+  Easter is computed). The digest shows "Coming up" within
+  `remind_days_before` days; the new **`/dates`** command lists the next 60
+  days and the monthly gift pot.
+- **Google Calendar (optional)**: set `QUANT_CALENDAR_ICS_URL` (the calendar's
+  secret iCal address) in `.env.local` next to the data folder. Events whose
+  title contains an occasion's `match` text set its date. Fetched at most once
+  a day, cached, never logged; any error falls back to the YAML dates.
+
+### Fixed
+
+- **"Since first purchase"** is now cost-based at today's prices: (open profit
+  + realized profit) / money invested. The old chained daily-value figure
+  counted the days around sells as losses (-6.2% shown, -3.2% real).
+
 ## [10.9.1] - 2026-10-27
 
 "Run it, find it, trust it." The bot from 10.9.0 only answered while

@@ -1,0 +1,9 @@
+# Copy to <data folder>/occasions.yaml. Optional: set QUANT_CALENDAR_ICS_URL in
+# .env.local to let a calendar event with the "match" text override the date.
+gift_pot_eur_month: 35
+remind_days_before: 7
+occasions:
+  - {name: "Christmas", date: "12-24", budget_eur: 100}
+  - {name: "Easter", easter: true, budget_eur: 40}
+  - {name: "Friend A", match: "Friend A", date: "03-16", budget_eur: 12}
+  - {name: "Relative B (cousin)", match: "Relative B", date: "09-02", budget_eur: 20}

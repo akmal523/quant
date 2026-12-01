@@ -37,6 +37,7 @@ Invariants:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import urllib.parse
@@ -47,6 +48,8 @@ from typing import Any
 from quant import paths
 
 STATE_NAME = "telegram_bot_state.json"
+_log = logging.getLogger(__name__)
+
 POLL_TIMEOUT = 30          # seconds; Telegram long polling
 ERROR_BACKOFF = 15         # seconds after a failed poll
 HISTORY_ROWS = 10
@@ -63,6 +66,7 @@ COMMANDS = [
     ("confirm", "Save the pending change"),
     ("cancel", "Drop the pending change"),
     ("history", "Latest trades and done actions"),
+    ("dates", "Birthdays and gifts, next 60 days"),
     ("commands", "All commands with examples"),
 ]
 
@@ -79,6 +83,7 @@ HELP = (
     "/todo - what to do, numbered\n"
     "/done N - mark item N of the last /todo done\n"
     "/history - latest trades and done actions\n"
+    "/dates - birthdays and gifts in the next 60 days, gift pot\n"
     "/commands - this list\n"
     "Decimals may use a comma: 12,5\n"
     "Examples: /buy EUNL.DE 100 | /sell AMZN all | /set AMZN 180 30 150"
@@ -391,17 +396,32 @@ def _current_items() -> list[dict]:
     return advice_state.annotate(items)
 
 
+def _savings_lines() -> list[str]:
+    """The savings-plan heads-up lines (never numbered, never a to-do)."""
+    try:
+        from quant.data.database import read_only_connection
+        from quant.engine.reminders import savings_lines
+
+        with read_only_connection() as conn:
+            return savings_lines(conn, rows=_saved_rows())
+    except Exception as e:  # noqa: BLE001
+        _log.debug("%s failed: %s", "_savings_lines", type(e).__name__)
+        return []
+
+
 def _cmd_todo(session: Session) -> str:
     from quant.engine.decisions import format_item_line
 
     session.todo = _current_items()
+    extra = _savings_lines()
     if not session.todo:
-        return TODO_EMPTY
+        return "\n".join([TODO_EMPTY, *extra])
     lines = []
     for n, it in enumerate(session.todo, 1):
         lines.append(f"{n}. [{it.get('horizon')}] {format_item_line(it)}"
                      + (f": {it['reason']}" if it.get("reason") else ""))
     lines.append("Send /done N after you placed the order.")
+    lines += extra
     return "\n".join(lines)
 
 
@@ -481,6 +501,10 @@ def handle(text: str, session: Session) -> str:
             return _cmd_done(session, args)
         if cmd == "/history":
             return _cmd_history()
+        if cmd == "/dates":
+            from quant.engine.occasions import dates_reply
+
+            return dates_reply()
         return UNKNOWN
     except ValueError as e:
         return str(e)
